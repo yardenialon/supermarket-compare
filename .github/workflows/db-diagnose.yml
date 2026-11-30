@@ -17,35 +17,37 @@ jobs:
           ref: main
       - name: Install psycopg2
         run: pip install psycopg2-binary
-      - name: Image coverage report
+      - name: Classify GSC crawled-not-indexed sample
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           set -o pipefail
           mkdir -p bench-results
           python3 - <<'EOF' 2>&1 | tee bench-results/diagnose.txt
-          import os, psycopg2
+          import os, json, psycopg2
+          ids = json.load(open('scripts/gsc_sample_ids.json'))
           cur = psycopg2.connect(os.environ['DATABASE_URL']).cursor()
-          cur.execute("""
-            SELECT
-              CASE WHEN COALESCE(store_count,0) >= 500 THEN 'a: 500+ stores'
-                   WHEN COALESCE(store_count,0) >= 100 THEN 'b: 100-499'
-                   WHEN COALESCE(store_count,0) >= 10  THEN 'c: 10-99'
-                   WHEN COALESCE(store_count,0) >= 3   THEN 'd: 3-9'
-                   ELSE 'e: under 3' END AS tier,
-              COUNT(*) AS products,
-              COUNT(*) FILTER (WHERE image_url IS NOT NULL AND image_url != '') AS with_img
-            FROM product GROUP BY 1 ORDER BY 1""")
-          print(f"{'tier':<16}{'products':>10}{'with img':>10}{'missing':>10}{'coverage':>10}")
-          tm = 0
-          for tier, n, w in cur.fetchall():
-              print(f"{tier:<16}{n:>10}{w:>10}{n-w:>10}{100*w//n:>9}%")
-              if tier != 'e: under 3': tm += n - w
-          print(f"\nmissing in tiers a-d (what shoppers actually see): {tm}")
-          cur.execute("""SELECT COUNT(*) FROM product
-                         WHERE (image_url IS NULL OR image_url='')
-                           AND image_checked_at IS NOT NULL""")
-          print(f"already attempted but nothing found (image_checked_at set, still empty): {cur.fetchone()[0]}")
+          cur.execute("""SELECT id, COALESCE(store_count,0),
+                                (image_url IS NOT NULL AND image_url != ''),
+                                COALESCE(min_price, 0) > 0
+                         FROM product WHERE id = ANY(%s)""", (ids,))
+          rows = cur.fetchall()
+          found = {r[0] for r in rows}
+          missing = [i for i in ids if i not in found]
+          n = len(rows)
+          worthy = [r for r in rows if r[1] >= 3]
+          thin = [r for r in rows if r[1] < 3]
+          print(f"sample ids: {len(ids)}, found in DB: {n}, deleted/absent: {len(missing)}")
+          print(f"sitemap-worthy (3+ stores): {len(worthy)} ({100*len(worthy)//max(n,1)}%)")
+          print(f"  of worthy — with image: {sum(1 for r in worthy if r[2])}, with price: {sum(1 for r in worthy if r[3])}")
+          print(f"thin (under 3 stores, rightly unindexed): {len(thin)} ({100*len(thin)//max(n,1)}%)")
+          print(f"  of thin — with image: {sum(1 for r in thin if r[2])}")
+          buckets = {}
+          for r in worthy:
+              k = '500+' if r[1]>=500 else '100+' if r[1]>=100 else '10+' if r[1]>=10 else '3+'
+              buckets[k] = buckets.get(k,0)+1
+          print("worthy by store tier:", buckets)
+          print("sample of absent ids (deleted products -> should 404/410):", missing[:10])
           EOF
       - name: Commit results
         if: always()
@@ -54,5 +56,5 @@ jobs:
           git config user.email "bench@savy.co.il"
           git checkout -B bench-data
           git add bench-results/diagnose.txt
-          git commit -m "chore(bench): image coverage [skip ci]" || echo "no changes"
+          git commit -m "chore(bench): gsc sample classification [skip ci]" || echo "no changes"
           git push -f origin bench-data
