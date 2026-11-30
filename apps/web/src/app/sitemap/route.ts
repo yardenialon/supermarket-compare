@@ -74,15 +74,21 @@ ${urls}
     // Products sitemap page
     const page = parseInt(pageParam || "0");
     const res = await fetch(`${API}/products/sitemap?page=${page}&limit=${PAGE_SIZE}`, { next: { revalidate: 86400 }, signal: AbortSignal.timeout(25000) });
-    const ids = await res.json();
-    const today = new Date().toISOString().split("T")[0];
-    const urls = ids.map((id: number) => `
+    const rows = await res.json();
+    // honest lastmod only (when we know the page actually changed —
+    // e.g. its image was set); a sitemap that stamps everything with
+    // today's date every day gets its lastmod ignored by Google
+    const urls = rows.map((r: any) => {
+      const id = typeof r === "number" ? r : r.id;
+      const lastmod = typeof r === "object" && r.lastmod ? `
+    <lastmod>${r.lastmod}</lastmod>` : "";
+      return `
   <url>
-    <loc>https://savy.co.il/product/${id}</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>daily</changefreq>
+    <loc>https://savy.co.il/product/${id}</loc>${lastmod}
+    <changefreq>weekly</changefreq>
     <priority>0.7</priority>
-  </url>`).join("");
+  </url>`;
+    }).join("");
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>

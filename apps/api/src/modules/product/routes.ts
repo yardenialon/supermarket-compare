@@ -132,8 +132,16 @@ export async function productRoutes(app: any) {
     const page = parseInt(req.query.page || '0');
     const limit = parseInt(req.query.limit || '45000');
     const offset = page * limit;
-    const result = await query('SELECT id FROM product WHERE COALESCE(store_count, 0) >= 3 ORDER BY id LIMIT $1 OFFSET $2', [limit, offset]);
-    return result.rows.map((r: any) => r.id);
+    // honest per-product lastmod: the date the image was set/verified.
+    // (The sitemap used to stamp EVERY product with today's date daily —
+    // a pattern Google learns to ignore.)
+    const result = await query(
+      `SELECT id,
+              CASE WHEN image_url IS NOT NULL AND image_url != ''
+                   THEN to_char(image_checked_at, 'YYYY-MM-DD') END AS lastmod
+       FROM product WHERE COALESCE(store_count, 0) >= 3 ORDER BY id LIMIT $1 OFFSET $2`,
+      [limit, offset]);
+    return result.rows.map((r: any) => ({ id: r.id, lastmod: r.lastmod || null }));
   });
   app.get('/product/:id/prices', async (req: any) => {
     const { id } = req.params;
