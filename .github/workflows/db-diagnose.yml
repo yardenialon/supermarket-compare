@@ -17,7 +17,7 @@ jobs:
           ref: main
       - name: Install psycopg2
         run: pip install psycopg2-binary
-      - name: Image coverage progress since Nov 14
+      - name: Find staple anchor products
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
@@ -26,22 +26,54 @@ jobs:
           python3 - <<'EOF' 2>&1 | tee bench-results/diagnose.txt
           import os, psycopg2
           cur = psycopg2.connect(os.environ['DATABASE_URL']).cursor()
+          PATTERNS = [
+            ('milk',      ["%חלב%3%"]),
+            ('bread',     ["%לחם אחיד%", "%לחם פרוס%"]),
+            ('eggs',      ["%ביצים%L%", "%ביצים%גדולות%"]),
+            ('cottage',   ["%קוטג%"]),
+            ('bamba',     ["%במבה%"]),
+            ('coffee',    ["%קפה%נמס%"]),
+            ('canola-oil',["%שמן קנולה%"]),
+            ('rice',      ["%אורז%"]),
+            ('sugar',     ["%סוכר לבן%", "סוכר %"]),
+            ('pasta',     ["%ספגטי%"]),
+            ('flour',     ["%קמח לבן%", "קמח %"]),
+            ('tuna',      ["%טונה%"]),
+            ('cola',      ["%קוקה קולה%"]),
+            ('milky',     ["%מילקי%"]),
+            ('yellow-cheese', ["%גבינה צהובה%", "%עמק%פרוס%"]),
+            ('chocolate', ["%שוקולד%פרה%"]),
+            ('butter',    ["%חמאה%"]),
+            ('hummus',    ["%חומוס%אחלה%", "%חומוס%צבר%"]),
+            ('tahini',    ["%טחינה%"]),
+            ('ketchup',   ["%קטשופ%"]),
+          ]
+          for slug, pats in PATTERNS:
+              cur.execute("""
+                SELECT id, barcode, name, brand, store_count, min_price
+                FROM product
+                WHERE name ILIKE ANY(%s) AND COALESCE(store_count,0) >= 300
+                ORDER BY store_count DESC NULLS LAST LIMIT 5""", (pats,))
+              print(f"== {slug} ==")
+              for r in cur.fetchall():
+                  print(f"  id={r[0]} ean={r[1]} stores={r[4]} min={r[5]} | {r[3] or ''} | {r[2]}")
+          # sanity: chain-level breakdown for the top milk product
           cur.execute("""
-            SELECT
-              CASE WHEN COALESCE(store_count,0) >= 500 THEN 'a: 500+'
-                   WHEN COALESCE(store_count,0) >= 100 THEN 'b: 100-499'
-                   WHEN COALESCE(store_count,0) >= 10  THEN 'c: 10-99'
-                   WHEN COALESCE(store_count,0) >= 3   THEN 'd: 3-9'
-                   ELSE 'e: under 3' END AS tier,
-              COUNT(*),
-              COUNT(*) FILTER (WHERE image_url IS NOT NULL AND image_url != '')
-            FROM product GROUP BY 1 ORDER BY 1""")
-          print(f"{'tier':<14}{'products':>9}{'with img':>9}{'coverage':>9}   (Nov-14 was: a 97%, b 56%, c 4%, d 2%)")
-          for tier, n, w in cur.fetchall():
-              print(f"{tier:<14}{n:>9}{w:>9}{100*w//n:>8}%")
-          cur.execute("""SELECT COUNT(*) FROM product
-                         WHERE (image_url IS NULL OR image_url='') AND image_checked_at > NOW() - interval '16 days'""")
-          print(f"attempted-no-source in last 16 days: {cur.fetchone()[0]}")
+            SELECT id FROM product WHERE name ILIKE '%חלב%3%'
+            ORDER BY store_count DESC NULLS LAST LIMIT 1""")
+          pid = cur.fetchone()[0]
+          print(f"-- chain breakdown for product {pid} --")
+          cur.execute("""
+            SELECT ch.name, COUNT(*), MIN(sp.price), ROUND(AVG(sp.price)::numeric,2)
+            FROM store_price sp
+            JOIN store s ON s.id = sp.store_id
+            JOIN chain ch ON ch.id = s.chain_id
+            WHERE sp.product_id = %s
+              AND s.name NOT ILIKE '%%אילת%%' AND COALESCE(s.city,'') NOT ILIKE '%%אילת%%'
+            GROUP BY ch.name HAVING COUNT(*) >= 2
+            ORDER BY 4 ASC LIMIT 25""", (pid,))
+          for r in cur.fetchall():
+              print(f"  {r[0]:<30} stores={r[1]:>4} min={r[2]} avg={r[3]}")
           EOF
       - name: Commit results
         if: always()
@@ -50,5 +82,5 @@ jobs:
           git config user.email "bench@savy.co.il"
           git checkout -B bench-data
           git add bench-results/diagnose.txt
-          git commit -m "chore(bench): gsc sample classification [skip ci]" || echo "no changes"
+          git commit -m "chore(bench): staple anchor candidates [skip ci]" || echo "no changes"
           git push -f origin bench-data
