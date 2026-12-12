@@ -406,4 +406,52 @@ export async function storeRoutes(app) {
     return { success: true, chains: chains.length };
   });
 
+  // GET /compare/staple/:id — chain-level price breakdown for one anchor product
+  // (powers the "איפה הכי זול" tables on /prices/[slug] SEO pages)
+  const stapleCache = new Map(); // id -> { at, data }
+  app.get('/compare/staple/:id', async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) return reply.code(400).send({ error: 'bad id' });
+    const hit = stapleCache.get(id);
+    if (hit && Date.now() - hit.at < 60 * 60 * 1000) return hit.data;
+
+    const prod = await query(
+      `SELECT id, name, brand, barcode, image_url as "imageUrl",
+              min_price as "minPrice", store_count as "storeCount"
+       FROM product WHERE id = $1`, [id]);
+    if (!prod.rows[0]) return reply.code(404).send({ error: 'not found' });
+
+    const result = await query(`
+      SELECT rc.name as chain, rc.name_he as "chainHe",
+             COUNT(*)::int as stores,
+             MIN(sp.price) as "minPrice",
+             ROUND(AVG(sp.price)::numeric, 2) as "avgPrice"
+      FROM store_price sp
+      JOIN store s ON s.id = sp.store_id
+      JOIN retailer_chain rc ON rc.id = s.chain_id
+      WHERE sp.product_id = $1
+        AND rc.is_active = true
+        AND sp.price > 0
+        AND s.city NOT IN ('אילת', 'Eilat')
+        AND s.name NOT ILIKE '%אילת%'
+        AND s.name NOT ILIKE '%אונליין%'
+        AND s.name NOT ILIKE '%online%'
+        AND s.name NOT ILIKE '%אינטרנט%'
+      GROUP BY rc.name, rc.name_he
+      HAVING COUNT(*) >= 3
+      ORDER BY AVG(sp.price) ASC
+      LIMIT 20
+    `, [id]);
+
+    const data = {
+      product: prod.rows[0],
+      chains: result.rows.map((r) => ({
+        chain: r.chain, chainHe: r.chainHe, stores: r.stores,
+        minPrice: Number(r.minPrice), avgPrice: Number(r.avgPrice),
+      })),
+    };
+    stapleCache.set(id, { at: Date.now(), data });
+    return data;
+  });
+
 }

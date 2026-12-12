@@ -23,6 +23,23 @@ async function getProducts(q: string): Promise<SearchProduct[]> {
   } catch { return []; }
 }
 
+interface ChainRow { chain: string; chainHe: string | null; stores: number; minPrice: number; avgPrice: number }
+interface StapleBreakdown {
+  product: { id: number; name: string; brand: string | null; imageUrl: string | null };
+  chains: ChainRow[];
+}
+
+async function getBreakdown(anchorId?: number): Promise<StapleBreakdown | null> {
+  if (!anchorId) return null;
+  try {
+    const res = await fetch(`${API}/compare/staple/${anchorId}`, { next: { revalidate: 21600 } });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.chains?.length || data.chains.length < 3) return null;
+    return data;
+  } catch { return null; }
+}
+
 function priceStats(products: SearchProduct[]) {
   if (!products.length) return null;
   const mins = products.map((p) => Number(p.minPrice));
@@ -36,9 +53,17 @@ function priceStats(products: SearchProduct[]) {
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const staple = stapleBySlug(params.slug);
   if (!staple) return { title: "מחירים | Savy" };
-  const stats = priceStats(await getProducts(staple.q));
-  const title = `כמה עולה ${staple.he}? מחירים עדכניים 2026 | Savy`;
-  const description = stats
+  const [stats, breakdown] = await Promise.all([
+    getProducts(staple.q).then(priceStats),
+    getBreakdown(staple.anchorId),
+  ]);
+  const cheapest = breakdown?.chains[0];
+  const title = cheapest
+    ? `כמה עולה ${staple.he}? איפה הכי זול — השוואת מחירים | Savy`
+    : `כמה עולה ${staple.he}? מחירים עדכניים 2026 | Savy`;
+  const description = cheapest
+    ? `${staple.he} הכי זול ב${cheapest.chainHe || cheapest.chain} (ממוצע ₪${cheapest.avgPrice.toFixed(2)}). השוואת מחירי ${staple.he} בין כל רשתות הסופרמרקט בישראל — עדכון יומי מנתוני שקיפות המחירים.`
+    : stats
     ? `מחיר ${staple.he} נע היום בין ₪${stats.low.toFixed(2)} ל-₪${stats.high.toFixed(2)} (לפי המוצרים הנפוצים). השוואת מחירים בין כל רשתות הסופרמרקט — עדכון יומי.`
     : `כמה עולה ${staple.he} בסופרמרקטים בישראל? השוואת מחירים עדכנית בין כל הרשתות — עדכון יומי מנתוני שקיפות המחירים.`;
   return {
@@ -52,8 +77,14 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 export default async function StaplePricePage({ params }: { params: { slug: string } }) {
   const staple = stapleBySlug(params.slug);
   if (!staple) notFound();
-  const products = await getProducts(staple.q);
+  const [products, breakdown] = await Promise.all([
+    getProducts(staple.q),
+    getBreakdown(staple.anchorId),
+  ]);
   const stats = priceStats(products);
+  const cheapest = breakdown?.chains[0];
+  const priciest = breakdown ? breakdown.chains[breakdown.chains.length - 1] : null;
+  const yearlyGap = cheapest && priciest ? (priciest.avgPrice - cheapest.avgPrice) * 52 : 0;
   const today = new Date().toLocaleDateString("he-IL", { day: "numeric", month: "long", year: "numeric" });
   const others = STAPLES.filter((s) => s.slug !== staple.slug).slice(0, 16);
 
@@ -74,7 +105,9 @@ export default async function StaplePricePage({ params }: { params: { slug: stri
         name: `איפה הכי זול לקנות ${staple.he}?`,
         acceptedAnswer: {
           "@type": "Answer",
-          text: `המחיר משתנה בין הרשתות והסניפים. בעמוד של כל מוצר ב-Savy מוצגת השוואת מחירים מלאה בין כל הרשתות, כולל המחיר הזול ביותר ליד הבית.`,
+          text: breakdown && cheapest
+            ? `לפי השוואת מחירים של ${breakdown.product.name} נכון ל-${today}, הרשתות הזולות ביותר הן ${breakdown.chains.slice(0, 3).map((c) => `${c.chainHe || c.chain} (ממוצע ₪${c.avgPrice.toFixed(2)})`).join(", ")}. המחיר משתנה בין סניפים — ההשוואה המלאה בעמוד המוצר ב-Savy.`
+            : `המחיר משתנה בין הרשתות והסניפים. בעמוד של כל מוצר ב-Savy מוצגת השוואת מחירים מלאה בין כל הרשתות, כולל המחיר הזול ביותר ליד הבית.`,
         },
       },
     ],
@@ -108,6 +141,57 @@ export default async function StaplePricePage({ params }: { params: { slug: stri
             <p>לא הצלחנו לטעון כרגע את המחירים. אפשר לחפש {staple.he} ישירות ב<a href="/" className="text-emerald-600 hover:underline">חיפוש של Savy</a>.</p>
           )}
         </section>
+
+        {breakdown && cheapest && (
+          <section className="mb-8">
+            <h2 className="font-black text-lg text-stone-800 mb-1">איפה הכי זול לקנות {staple.he}?</h2>
+            <p className="text-xs text-stone-400 mb-3">
+              השוואה בין הרשתות על מוצר מדגם אחד —{" "}
+              <a href={`/product/${breakdown.product.id}`} className="text-emerald-600 hover:underline font-semibold">
+                {breakdown.product.name}
+              </a>
+              {" "}— לפי ממוצע המחיר בכל סניפי הרשת (נתוני שקיפות מחירים, מתעדכן יומית).
+            </p>
+            <div className="bg-white rounded-2xl border border-stone-100 shadow-sm overflow-hidden">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-right text-[11px] text-stone-400 border-b border-stone-100">
+                    <th className="py-2.5 px-4 font-semibold">רשת</th>
+                    <th className="py-2.5 px-2 font-semibold">מחיר ממוצע</th>
+                    <th className="py-2.5 px-2 font-semibold hidden sm:table-cell">הזול בסניף</th>
+                    <th className="py-2.5 px-2 font-semibold hidden sm:table-cell">סניפים</th>
+                    <th className="py-2.5 px-4 font-semibold">פער</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {breakdown.chains.slice(0, 12).map((c, i) => {
+                    const gap = cheapest.avgPrice > 0 ? ((c.avgPrice - cheapest.avgPrice) / cheapest.avgPrice) * 100 : 0;
+                    return (
+                      <tr key={c.chain} className={`border-b border-stone-50 last:border-0 ${i === 0 ? "bg-emerald-50/60" : ""}`}>
+                        <td className="py-2.5 px-4 font-semibold text-stone-700">
+                          {c.chainHe || c.chain}
+                          {i === 0 && <span className="mr-1.5 text-[10px] font-black text-emerald-700">🏆 הכי זולה</span>}
+                        </td>
+                        <td className="py-2.5 px-2 font-mono font-black text-stone-800">₪{c.avgPrice.toFixed(2)}</td>
+                        <td className="py-2.5 px-2 font-mono text-stone-500 hidden sm:table-cell">₪{c.minPrice.toFixed(2)}</td>
+                        <td className="py-2.5 px-2 text-stone-400 text-xs hidden sm:table-cell">{c.stores}</td>
+                        <td className="py-2.5 px-4 text-xs font-semibold">
+                          {i === 0 ? <span className="text-emerald-600">—</span> : <span className="text-rose-500">+{gap.toFixed(0)}%</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {yearlyGap >= 10 && (
+              <p className="text-xs text-stone-500 mt-2 leading-relaxed">
+                💡 מי שקונה {staple.he} פעם בשבוע ברשת היקרה במקום בזולה משלם בערך{" "}
+                <strong className="text-stone-700">₪{Math.round(yearlyGap)} יותר בשנה</strong> — על מוצר אחד בלבד.
+              </p>
+            )}
+          </section>
+        )}
 
         {products.length > 0 && (
           <section className="mb-8">
