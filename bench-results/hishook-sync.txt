@@ -1,0 +1,9 @@
+https://hahishook.com/wp-content/uploads/chp/20261226.tsv: HTTPError
+https://hahishook.com/wp-content/uploads/chp/20261225.tsv: HTTPError
+https://hahishook.com/wp-content/uploads/chp/20261224.tsv: HTTPError
+https://hahishook.com/wp-content/uploads/chp/20261223.tsv: HTTPError
+https://hahishook.com/wp-content/uploads/chp/20261222.tsv: HTTPError
+https://hahishook.com/wp-content/uploads/chp/20261221.tsv: HTTPError
+https://hahishook.com/wp-content/uploads/chp/20261220.tsv: HTTPError
+https://hahishook.com/wp-content/uploads/chp/20261219.tsv: HTTPError
+no daily hishook file found in the last 8 days
