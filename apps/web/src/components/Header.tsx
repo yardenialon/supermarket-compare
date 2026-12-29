@@ -13,6 +13,8 @@ const NAV_CATEGORIES = [
 function DesktopNav() {
   const [catsOpen, setCatsOpen] = useState(false);
   const [count, setCount] = useState(0);
+  const [path, setPath] = useState("");
+  useEffect(() => { try { setPath(window.location.pathname); } catch {} }, []);
   useEffect(() => {
     const read = () => { try { setCount((JSON.parse(localStorage.getItem('savy-list') || '[]') as any[]).length); } catch { setCount(0); } };
     read();
@@ -27,12 +29,16 @@ function DesktopNav() {
     return () => document.removeEventListener('click', close);
   }, [catsOpen]);
 
-  const link = "px-3 py-2 rounded-xl text-sm font-bold text-stone-600 hover:text-emerald-700 hover:bg-emerald-50 transition whitespace-nowrap";
+  const link = (href: string) =>
+    "px-3 py-2 rounded-xl text-sm font-bold transition whitespace-nowrap " +
+    (path === href || (href !== "/" && path.startsWith(href))
+      ? "text-emerald-700 bg-emerald-50"
+      : "text-stone-600 hover:text-emerald-700 hover:bg-emerald-50");
   return (
     <div className="hidden lg:flex flex-1 items-center gap-1 px-4 min-w-0">
       <a href="/" className="shrink-0 ml-2"><img src="/icons/savy-logo.png" alt="Savy" className="h-9 object-contain" /></a>
       <div className="relative shrink-0">
-        <button onClick={(e) => { e.stopPropagation(); setCatsOpen(v => !v); }} className={link + (catsOpen ? " bg-emerald-50 text-emerald-700" : "")}>
+        <button onClick={(e) => { e.stopPropagation(); setCatsOpen(v => !v); }} className={link("/category") + (catsOpen ? " bg-emerald-50 text-emerald-700" : "")}>
           מחלקות <span className="text-[10px]">▼</span>
         </button>
         {catsOpen && (
@@ -43,9 +49,9 @@ function DesktopNav() {
           </div>
         )}
       </div>
-      <a href="/supermarkets" className={link}>הכי זול לידכם</a>
-      <a href="/recipes" className={link}>מתכונים</a>
-      <a href="/prices" className={link}>כמה עולה?</a>
+      <a href="/supermarkets" className={link("/supermarkets")}>הכי זול לידכם</a>
+      <a href="/recipes" className={link("/recipes")}>מתכונים</a>
+      <a href="/prices" className={link("/prices")}>כמה עולה?</a>
       <form action="/" method="get" className="flex-1 min-w-0 mx-2">
         <div className="relative">
           <input name="q" placeholder="חפשו מוצר או ברקוד..." className="w-full rounded-full border-2 border-stone-100 focus:border-emerald-300 focus:outline-none py-2 pr-4 pl-10 text-sm font-medium bg-stone-50/50" />
