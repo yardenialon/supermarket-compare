@@ -158,7 +158,11 @@ export async function GET(request: Request) {
     `<span class="chip" title="${esc(r.product!.name)}">${esc(r.q)}${r.qty > 1 ? ` ×${r.qty}` : ""}</span>`
   ).join("");
 
-  const html = `<!doctype html>
+  const dbgComment = searchParams.get("dbg") === "1"
+    ? `<!-- resolved: ${found.map((r) => `${r.product!.id}|${String(r.product!.barcode || "NOBAR").replace(/--/g, "")}|q${r.qty}`).join(" ; ")} -->`
+    : "";
+
+  const html = `<!doctype html>${dbgComment}
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">

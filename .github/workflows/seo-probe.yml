@@ -20,10 +20,11 @@ jobs:
           set +e
           mkdir -p bench-results
           {
-            URL="https://savy.co.il/embed/recipe?n=%D7%A9%D7%A7%D7%A9%D7%95%D7%A7%D7%94&ing=$(python3 -c "import urllib.parse;print(urllib.parse.quote('ביצים:6,עגבניה:4,בצל:1,גבינה בולגרית:1,קמח:1'))")"
+            URL="https://savy.co.il/embed/recipe?n=%D7%A9%D7%A7%D7%A9%D7%95%D7%A7%D7%94&dbg=1&ing=$(python3 -c "import urllib.parse;print(urllib.parse.quote('ביצים:6,עגבניה:4,בצל:1,גבינה בולגרית:1,קמח:1'))")"
             html=$(curl -s -m 40 "$URL")
             echo "len=$(echo "$html" | wc -c)"
             echo "$html" | grep -o 'var CARTSTR=[^;]*' | head -c 400; echo
+            echo "$html" | grep -o "<!-- resolved:[^>]*>" | head -c 500; echo
             echo "chips: $(echo "$html" | grep -o 'class="chip"' | wc -l)"
           } 2>&1 | tee bench-results/seo-probe.txt
       - name: Commit results
