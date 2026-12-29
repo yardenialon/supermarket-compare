@@ -3,6 +3,8 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { api, dealsApi } from "@/lib/api";
 import { buildCartUrl } from "@/lib/cartTransfer";
+import ListImport, { speechSupported } from "@/components/ListImport";
+import { parseFreeText } from "@/lib/listImport";
 import { useAuth } from "@/lib/useAuth";
 import { DealModal, HotDealsSlider } from "@/components/DealModal";
 import QuickAddProducts from "@/components/QuickAddProducts";
@@ -338,7 +340,7 @@ export default function Home() {
   const listLoaded = useRef(false);
   useEffect(() => {
     if (!listLoaded.current) { listLoaded.current = true; return; }
-    try { localStorage.setItem('savy-list', JSON.stringify(list)); } catch {}
+    try { localStorage.setItem('savy-list', JSON.stringify(list)); window.dispatchEvent(new CustomEvent('savy-list-changed')); } catch {}
     if (user) syncCartToCloud(list);
   }, [list]);
 
@@ -409,6 +411,8 @@ export default function Home() {
   }, []);
 
   const onInput = (v: string) => { setQ(v); clearTimeout(db.current); db.current = setTimeout(() => search(v), 300); };
+  // desktop header search lands here as /?q=...
+  useEffect(() => { try { const qq = new URLSearchParams(window.location.search).get('q'); if (qq) { onInput(qq); window.history.replaceState(null, '', '/'); } } catch {} }, []);
   const pick = (p: Product) => {
     setSel(p); setPLoading(true); setChainFilter(null);
     setSelImage(productImages[p.id] || p.imageUrl || null);
@@ -432,6 +436,38 @@ export default function Home() {
     }).catch(() => {}).finally(() => setPLoading(false));
   };
   const addToList = (p: Product) => { setList(prev => { const ex = prev.find(i => i.product.id === p.id); if (ex) return prev.map(i => i.product.id === p.id ? { ...i, qty: i.qty + 1 } : i); return [...prev, { product: p, qty: 1 }]; }); setToast(p.name); setTimeout(() => setToast(""), 2000); };
+  const bulkAddToList = (rows: { product: Product; qty: number }[]) => {
+    setList(prev => {
+      const next = [...prev];
+      for (const r of rows) {
+        const idx = next.findIndex(i => i.product.id === r.product.id);
+        if (idx >= 0) next[idx] = { ...next[idx], qty: next[idx].qty + r.qty };
+        else next.push({ product: r.product, qty: r.qty });
+      }
+      return next;
+    });
+    setToast(`${rows.length} מוצרים נוספו לרשימה 🎉`); setTimeout(() => setToast(""), 2500);
+  };
+  const [importOpen, setImportOpen] = useState(false);
+  const [importInitial, setImportInitial] = useState("");
+  const [heroListening, setHeroListening] = useState(false);
+  const heroVoice = () => {
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) { setImportInitial(""); setImportOpen(true); return; }
+    const rec = new SR();
+    rec.lang = 'he-IL'; rec.interimResults = false; rec.maxAlternatives = 1;
+    rec.onstart = () => setHeroListening(true);
+    rec.onend = () => setHeroListening(false);
+    rec.onerror = () => setHeroListening(false);
+    rec.onresult = (e: any) => {
+      const tr = Array.from(e.results).map((r: any) => r[0].transcript).join(' ').trim();
+      if (!tr) return;
+      const parsed = parseFreeText(tr);
+      if (parsed.length > 1) { setImportInitial(tr); setImportOpen(true); }
+      else onInput(tr);
+    };
+    try { rec.start(); } catch {}
+  };
   const removeFromList = (id: number) => setList(prev => prev.filter(i => i.product.id !== id));
   const updateQty = (id: number, qty: number) => { if (qty <= 0) { removeFromList(id); return; } setList(prev => prev.map(i => i.product.id === id ? { ...i, qty } : i)); };
 
@@ -497,7 +533,8 @@ export default function Home() {
   return (
     <div className="pb-24">
       {/* Toast */}
-      {toast && <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50"><div className="bg-stone-900 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center text-[10px]">✓</span>{toast} נוסף לרשימה</div></div>}
+      <ListImport open={importOpen} initialText={importInitial} onClose={() => setImportOpen(false)} onAdd={(rows) => bulkAddToList(rows as any)} />
+      {toast && <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50"><div className="bg-stone-900 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center text-[10px]">✓</span>{toast}{toast.includes('נוספו') ? '' : ' נוסף לרשימה'}</div></div>}
 
       {/* Hamburger Menu Button */}
       {!q.trim() && !sel && (<>
@@ -585,7 +622,10 @@ export default function Home() {
           )}
           <div className="rounded-[21px] p-[3px] bg-gradient-to-l from-emerald-400 via-teal-400 to-emerald-500 shadow-xl shadow-emerald-500/25">
             <div className="relative bg-white rounded-[18px]">
-              <input value={q} onChange={e => onInput(e.target.value)} placeholder="חלב, במבה, שמפו, או ברקוד..." className="w-full px-4 py-5 pr-14 pl-12 rounded-[18px] bg-white border-0 text-lg font-medium focus:outline-none placeholder:text-gray-300" />
+              <input value={q} onChange={e => onInput(e.target.value)} placeholder="חלב, במבה, שמפו, או ברקוד..." className="w-full px-4 py-5 pr-14 pl-[5.5rem] rounded-[18px] bg-white border-0 text-lg font-medium focus:outline-none placeholder:text-gray-300" />
+              <button onClick={heroVoice} className={"absolute left-12 top-1/2 -translate-y-1/2 p-1.5 transition-colors rounded-lg " + (heroListening ? "text-red-500 animate-pulse" : "text-gray-300 hover:text-emerald-500")} aria-label="חיפוש קולי">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0014 0v-1"/><path d="M12 18v4"/></svg>
+              </button>
               <button onClick={openScanner} className="absolute left-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-300 hover:text-emerald-500 transition-colors rounded-lg" aria-label="סרוק ברקוד"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h1v14h-1zM20 5h1v14h-1z"/><path d="M1 3h4v3" strokeWidth="2"/><path d="M23 3h-4v3" strokeWidth="2"/><path d="M1 21h4v-3" strokeWidth="2"/><path d="M23 21h-4v-3" strokeWidth="2"/></svg></button>
               <div className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl flex items-center justify-center" style={{background:'linear-gradient(135deg,#10b981,#059669)'}}>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
@@ -595,7 +635,12 @@ export default function Home() {
     </div>
             </div>
           </div>
-          <p className="text-[11px] text-gray-400 text-center mt-2">📱 אפשר גם לסרוק ברקוד — לחצו על סמל הסורק משמאל</p>
+          <div className="flex items-center justify-center gap-3 mt-2">
+            <p className="text-[11px] text-gray-400">📱 סריקת ברקוד ו-🎤 חיפוש קולי — בסמלים משמאל</p>
+            <button onClick={() => { setImportInitial(""); setImportOpen(true); }} className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 underline underline-offset-2">
+              📋 ייבוא רשימה (הדבקה · צילום · קול)
+            </button>
+          </div>
         </div>
         {!q.trim() && !sel && <QuickAddProducts onAdd={(p) => addToList(p)} />}
         <div className="max-w-2xl mx-auto px-4">

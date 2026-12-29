@@ -115,7 +115,7 @@ async function resolveIngredient(q: string, amount: string): Promise<Resolved> {
       if (!candidates.length || scoreCandidate(candidates[0], q) < -10) return none;
     }
     const p = candidates[0];
-    return { q, amount, qty, product: { id: p.id, name: p.name, minPrice: +p.minPrice, storeCount: p.storeCount } };
+    return { q, amount, qty, product: { id: p.id, name: p.name, barcode: p.barcode, minPrice: +p.minPrice, storeCount: p.storeCount } };
   } catch {
     return none;
   }

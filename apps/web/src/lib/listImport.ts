@@ -1,0 +1,115 @@
+// Shopping-list import: free text (paste), voice transcript, or OCR lines
+// in — resolved Savy products out. One parser + resolver shared by all three.
+
+export interface ParsedLine { q: string; qty: number }
+
+const HEB_NUMS: Record<string, number> = {
+  'שתי': 2, 'שני': 2, 'שניים': 2, 'שתיים': 2, 'זוג': 2,
+  'שלוש': 3, 'שלושה': 3, 'ארבע': 4, 'ארבעה': 4,
+  'חמש': 5, 'חמישה': 5, 'שש': 6, 'שישה': 6,
+};
+
+function cleanLine(raw: string): ParsedLine | null {
+  let s = raw
+    .replace(/^[\s\u200f\u200e]*([-–*•·☐✓✔\d]+[.)]?)\s+/, (m, g) => (/^\d+$/.test(String(g).replace(/[.)]/g, '')) && raw.trim().split(/\s+/).length === 1 ? m : ' '))
+    .replace(/[☐✓✔•·]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return null;
+  let qty = 1;
+
+  // "x2" / "×2" / "*2" suffix
+  let m = s.match(/[x×*]\s*(\d{1,2})\s*$/i);
+  if (m) { qty = +m[1]; s = s.slice(0, m.index).trim(); }
+  // "2 יח'" / "2 יחידות" suffix
+  m = s.match(/(\d{1,2})\s*(יח'?|יחידות)\s*$/);
+  if (m) { qty = +m[1]; s = s.slice(0, m.index).trim(); }
+  // leading count: "2 חלב", "שתי ביצים"
+  m = s.match(/^(\d{1,2})\s+(?=[א-ת])/);
+  if (m) { qty = +m[1]; s = s.slice(m[0].length).trim(); }
+  else {
+    const first = s.split(' ')[0];
+    if (HEB_NUMS[first]) { qty = HEB_NUMS[first]; s = s.split(' ').slice(1).join(' '); }
+  }
+  s = s.replace(/\s+/g, ' ').trim();
+  if (s.length < 2 || /^\d+$/.test(s)) return null;
+  return { q: s.slice(0, 50), qty: Math.min(50, Math.max(1, qty)) };
+}
+
+/**
+ * Split pasted text / a voice transcript into shopping items.
+ * Newlines, commas and semicolons always split; a bare " ו" conjunction
+ * splits only when the text has no other delimiter (voice input).
+ */
+export function parseFreeText(text: string): ParsedLine[] {
+  const t = String(text || '').slice(0, 4000);
+  let parts: string[];
+  if (/[\n,;]/.test(t)) {
+    parts = t.split(/[\n,;]+/);
+  } else {
+    parts = t.split(/\s+ו(?=[א-ת]{2,})/); // "חלב ולחם וביצים" → spoken list
+  }
+  const out: ParsedLine[] = [];
+  for (const p of parts) {
+    const c = cleanLine(p);
+    if (c) out.push(c);
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
+export interface ResolvedRow extends ParsedLine {
+  product: any | null; // Savy product from /search, or null when unresolved
+}
+
+/** Pick the best search candidate for a free-text item name. */
+function pickBest(q: string, results: any[]): any | null {
+  const cands = (results || []).filter((p) => p.minPrice != null && (p.storeCount || 0) > 5);
+  if (!cands.length) return null;
+  const scored = cands.map((p) => {
+    const name = String(p.name || '').trim();
+    let s = 0;
+    if (name === q) s += 40;
+    if (name.startsWith(q)) s += 20;
+    else if (name.includes(q)) s += 8;
+    s += Math.min(15, (p.storeCount || 0) / 120);
+    return { p, s };
+  }).sort((a, b) => b.s - a.s);
+  return scored[0].p;
+}
+
+export async function resolveLines(apiBase: string, lines: ParsedLine[]): Promise<ResolvedRow[]> {
+  const out = await Promise.all(lines.map(async (l) => {
+    try {
+      const res = await fetch(`${apiBase}/api/search?q=${encodeURIComponent(l.q)}&limit=8`);
+      if (!res.ok) return { ...l, product: null };
+      const data = await res.json();
+      return { ...l, product: pickBest(l.q, data.results || []) };
+    } catch {
+      return { ...l, product: null };
+    }
+  }));
+  return out;
+}
+
+/** Downscale a photo client-side so the OCR upload stays small. */
+export function fileToResizedBase64(file: File, maxDim = 1400): Promise<{ data: string; mime: string }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('canvas'));
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+      resolve({ data: dataUrl.split(',')[1], mime: 'image/jpeg' });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('img')); };
+    img.src = url;
+  });
+}

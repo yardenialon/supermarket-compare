@@ -5,6 +5,64 @@ import AuthModal from './AuthModal';
 import dynamic from 'next/dynamic';
 const HamburgerMenu = dynamic(() => import('./HamburgerMenu'), { ssr: false });
 
+const NAV_CATEGORIES = [
+  "מוצרי חלב", "לחם ומאפה", "בשר ועוף", "ירקות ופירות", "משקאות", "חטיפים וממתקים",
+  "שימורים ומזון יבש", "מוצרים קפואים", "ניקיון ובית", "היגיינה ויופי", "מוצרי תינוקות", "מזון לחיות מחמד",
+];
+
+function DesktopNav() {
+  const [catsOpen, setCatsOpen] = useState(false);
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    const read = () => { try { setCount((JSON.parse(localStorage.getItem('savy-list') || '[]') as any[]).length); } catch { setCount(0); } };
+    read();
+    window.addEventListener('savy-list-changed', read);
+    window.addEventListener('storage', read);
+    return () => { window.removeEventListener('savy-list-changed', read); window.removeEventListener('storage', read); };
+  }, []);
+  useEffect(() => {
+    if (!catsOpen) return;
+    const close = () => setCatsOpen(false);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [catsOpen]);
+
+  const link = "px-3 py-2 rounded-xl text-sm font-bold text-stone-600 hover:text-emerald-700 hover:bg-emerald-50 transition whitespace-nowrap";
+  return (
+    <div className="hidden lg:flex flex-1 items-center gap-1 px-4 min-w-0">
+      <a href="/" className="shrink-0 ml-2"><img src="/icons/savy-logo.png" alt="Savy" className="h-9 object-contain" /></a>
+      <div className="relative shrink-0">
+        <button onClick={(e) => { e.stopPropagation(); setCatsOpen(v => !v); }} className={link + (catsOpen ? " bg-emerald-50 text-emerald-700" : "")}>
+          מחלקות <span className="text-[10px]">▼</span>
+        </button>
+        {catsOpen && (
+          <div className="absolute top-full right-0 mt-1 w-[420px] bg-white rounded-2xl border border-stone-100 shadow-xl p-3 grid grid-cols-2 gap-1 z-50">
+            {NAV_CATEGORIES.map((c) => (
+              <a key={c} href={`/category/${encodeURIComponent(c)}`} className="px-3 py-2 rounded-xl text-sm font-semibold text-stone-600 hover:bg-emerald-50 hover:text-emerald-700 transition">{c}</a>
+            ))}
+          </div>
+        )}
+      </div>
+      <a href="/supermarkets" className={link}>הכי זול לידכם</a>
+      <a href="/recipes" className={link}>מתכונים</a>
+      <a href="/prices" className={link}>כמה עולה?</a>
+      <form action="/" method="get" className="flex-1 min-w-0 mx-2">
+        <div className="relative">
+          <input name="q" placeholder="חפשו מוצר או ברקוד..." className="w-full rounded-full border-2 border-stone-100 focus:border-emerald-300 focus:outline-none py-2 pr-4 pl-10 text-sm font-medium bg-stone-50/50" />
+          <button type="submit" className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-emerald-600" aria-label="חיפוש">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+          </button>
+        </div>
+      </form>
+      <a href="/" className="shrink-0 relative flex items-center gap-1.5 px-4 py-2 rounded-full font-black text-sm text-white transition active:scale-95" style={{ background: 'linear-gradient(135deg,#10b981,#059669)', boxShadow: '0 2px 10px rgba(16,185,129,0.3)' }}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
+        הסל שלי
+        {count > 0 && <span className="absolute -top-1.5 -left-1.5 min-w-[20px] h-5 px-1 rounded-full bg-stone-800 text-white text-[11px] font-black flex items-center justify-center border-2 border-white">{count}</span>}
+      </a>
+    </div>
+  );
+}
+
 export default function Header() {
   const [showAuth, setShowAuth] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -78,8 +136,11 @@ export default function Header() {
             )}
           </div>
 
-          {/* מרכז — לוגו */}
-          <a href="/" className={`absolute left-1/2 -translate-x-1/2 transition-all duration-300 ${showLogo ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'}`}>
+          {/* דסקטופ — תפריט מלא */}
+          <DesktopNav />
+
+          {/* מרכז — לוגו (מובייל בלבד; בדסקטופ הלוגו חי בתפריט) */}
+          <a href="/" className={`lg:hidden absolute left-1/2 -translate-x-1/2 transition-all duration-300 ${showLogo ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'}`}>
             <img src="/icons/savy-logo.png" alt="Savy" className="h-9 object-contain" />
           </a>
 

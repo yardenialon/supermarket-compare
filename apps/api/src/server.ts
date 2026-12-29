@@ -18,6 +18,7 @@ import { pushRoutes } from './modules/push/routes.js';
 import { startCampaignWorker } from './modules/push/campaigns.js';
 import { telegramRoutes } from './modules/telegram/routes.js';
 import { partnerRoutes } from './modules/partners/routes.js';
+import { importRoutes } from './modules/import/routes.js';
 
 const app = Fastify({ logger: true, bodyLimit: 10 * 1024 * 1024 });
 
@@ -39,6 +40,7 @@ async function main() {
   await app.register(searchRoutes, { prefix: '/api' });
   await app.register(productRoutes, { prefix: '/api' });
   await app.register(listRoutes, { prefix: '/api' });
+  await app.register(importRoutes, { prefix: '/api' });
   await app.register(sharedListRoutes, { prefix: '/api' });
   await app.register(onlineListRoutes, { prefix: '/api' });
   await app.register(storeRoutes, { prefix: '/api' });
