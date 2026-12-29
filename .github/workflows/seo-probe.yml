@@ -20,12 +20,16 @@ jobs:
           set +e
           mkdir -p bench-results
           {
-            URL='https://savy.co.il/embed/recipe?name=%D7%A9%D7%A7%D7%A9%D7%95%D7%A7%D7%94&ings=%D7%91%D7%99%D7%A6%D7%99%D7%9D:6;%D7%A2%D7%92%D7%91%D7%A0%D7%99%D7%94:4;%D7%91%D7%A6%D7%9C:1;%D7%92%D7%91%D7%99%D7%A0%D7%94%20%D7%91%D7%95%D7%9C%D7%92%D7%A8%D7%99%D7%AA:1'
-            html=$(curl -s -m 40 "$URL")
-            echo "len=$(echo "$html" | wc -c)"
-            echo "has-cartUrl-fn: $(echo "$html" | grep -c 'function cartUrl')"
-            echo "has-order-css: $(echo "$html" | grep -c '.order{')"
-            echo "$html" | grep -o 'var CARTSTR=[^;]*' | head -c 300; echo
+            API=https://supermarket-compare-production.up.railway.app/api
+            for q in "ביצים" "עגבניה" "בצל" "גבינה בולגרית" "קמח" "שוקולד מריר" "חמאה"; do
+              echo "== $q =="
+              curl -s -m 20 "$API/search?q=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote('$q'))")&limit=3" | python3 -c "
+          import sys,json
+          d=json.load(sys.stdin)
+          for r in d.get('results',[])[:3]:
+              print(' ',r.get('id'),repr(r.get('barcode')),r.get('storeCount'),r.get('name'))
+          " 2>&1
+            done
           } 2>&1 | tee bench-results/seo-probe.txt
       - name: Commit results
         if: always()
