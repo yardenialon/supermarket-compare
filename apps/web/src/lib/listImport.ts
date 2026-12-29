@@ -3,7 +3,7 @@
 
 export interface ParsedLine { q: string; qty: number }
 
-const HEB_NUMS: Record<string, number> = {
+export const HEB_NUMS: Record<string, number> = {
   'שתי': 2, 'שני': 2, 'שניים': 2, 'שתיים': 2, 'זוג': 2,
   'שלוש': 3, 'שלושה': 3, 'ארבע': 4, 'ארבעה': 4,
   'חמש': 5, 'חמישה': 5, 'שש': 6, 'שישה': 6,
@@ -56,6 +56,51 @@ export function parseFreeText(text: string): ParsedLine[] {
     if (out.length >= 40) break;
   }
   return out;
+}
+
+// ── spoken-phrase segmentation ─────────────────────────────────────────────
+// Hebrew speech recognition emits no punctuation: "חלב, ביצים, טונה" arrives
+// as one run of words. The search API matches ILIKE '%whole phrase%', so a
+// phrase that spans two products returns NOTHING — which makes it a perfect
+// split oracle: grow a segment word by word while the search still matches,
+// cut where it stops.
+const hasCache = new Map<string, boolean>();
+async function hasResults(apiBase: string, q: string): Promise<boolean> {
+  const key = q.trim();
+  if (hasCache.has(key)) return hasCache.get(key)!;
+  try {
+    const r = await fetch(`${apiBase}/api/search?q=${encodeURIComponent(key)}&limit=2`);
+    if (!r.ok) return true; // on API trouble, don't split
+    const d = await r.json();
+    const ok = (d.results || []).length > 0;
+    hasCache.set(key, ok);
+    return ok;
+  } catch { return true; }
+}
+
+export async function expandLine(apiBase: string, line: ParsedLine): Promise<ParsedLine[]> {
+  const words = line.q.split(/\s+/).filter(Boolean);
+  if (words.length < 2) return [line];
+  if (await hasResults(apiBase, line.q)) return [line]; // one real product
+  const segs: ParsedLine[] = [];
+  let cur: string[] = [];
+  let pendQty = line.qty || 1;
+  const flush = () => { if (cur.length) { segs.push({ q: cur.join(' ').slice(0, 50), qty: Math.min(50, pendQty) } as ParsedLine); cur = []; pendQty = 1; } };
+  for (const w of words) {
+    const num = HEB_NUMS[w] || (/^\d{1,2}$/.test(w) ? +w : 0);
+    if (num) { flush(); pendQty = num; continue; }
+    if (!cur.length) { cur = [w]; continue; }
+    if (await hasResults(apiBase, [...cur, w].join(' '))) cur.push(w);
+    else { flush(); cur = [w]; }
+  }
+  flush();
+  return segs.length ? segs : [line];
+}
+
+export async function expandLines(apiBase: string, lines: ParsedLine[]): Promise<ParsedLine[]> {
+  const out: ParsedLine[] = [];
+  for (const l of lines) out.push(...await expandLine(apiBase, l));
+  return out.slice(0, 40);
 }
 
 export interface ResolvedRow extends ParsedLine {

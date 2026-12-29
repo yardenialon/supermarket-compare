@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { parseFreeText, resolveLines, fileToResizedBase64, type ResolvedRow, type ParsedLine } from '@/lib/listImport';
+import { parseFreeText, resolveLines, expandLines, fileToResizedBase64, type ResolvedRow, type ParsedLine } from '@/lib/listImport';
 
 const API = (process.env.NEXT_PUBLIC_API_URL || 'https://supermarket-compare-production.up.railway.app/api').replace(/\/api$/, '');
 
@@ -78,7 +78,13 @@ export default function ListImport({ open, initialText, autoVoice, onClose, onAd
         if (!tr) continue;
         if (r.isFinal) {
           const parsed = parseFreeText(tr);
-          if (parsed.length) setVoiceLines((prev) => [...prev, ...parsed].slice(0, 40));
+          if (parsed.length) {
+            // speech carries no punctuation — "חלב ביצים טונה" is one run of
+            // words; split it against the search oracle, then chip each item
+            expandLines(API, parsed).then((ex) => {
+              setVoiceLines((prev) => [...prev, ...ex].slice(0, 40));
+            });
+          }
         } else {
           interimTxt += tr + ' ';
         }
@@ -92,7 +98,8 @@ export default function ListImport({ open, initialText, autoVoice, onClose, onAd
     if (!lines.length) { setErr('לא זיהינו מוצרים'); return; }
     setBusy('resolve'); setErr('');
     try {
-      setRows(await resolveLines(API, lines));
+      const expanded = await expandLines(API, lines);
+      setRows(await resolveLines(API, expanded));
       setStep('preview');
     } finally { setBusy(''); }
   }
