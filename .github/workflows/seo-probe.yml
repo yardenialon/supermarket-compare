@@ -23,44 +23,22 @@ jobs:
         run: |
           set +e
           mkdir -p bench-results/shots
-          cat > probe2.mjs <<'EOF'
-          import { chromium } from 'playwright';
-          import { writeFileSync } from 'fs';
-          const browser = await chromium.launch({ args: ['--no-sandbox'] });
-
-          // 1. render a realistic handwritten-style shopping list -> OCR image
-          let page = await browser.newPage({ viewport: { width: 500, height: 480 } });
-          await page.setContent(`<html dir="rtl"><body style="background:#fffef5;font-family:'Comic Sans MS',cursive;padding:30px">
-            <h3 style="margin:0 0 14px;text-decoration:underline">קניות לשבת</h3>
-            <div style="font-size:26px;line-height:1.7">חלב 3%<br>2 קוטג'<br>לחם פרוס<br>במבה x3<br>קפה נמס עלית</div></body></html>`);
-          await page.waitForTimeout(400);
-          const buf = await page.screenshot({ path: 'bench-results/shots/ocr-input.png' });
-          await page.close();
-          const res = await fetch('https://supermarket-compare-production.up.railway.app/api/list/ocr', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image: buf.toString('base64'), mime: 'image/png' }),
-          });
-          console.log('OCR status', res.status);
-          console.log('OCR body', (await res.text()).slice(0, 500));
-
-          // 2. desktop nav + mobile hero screenshots
-          page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'he-IL' });
-          await page.goto('https://savy.co.il/', { waitUntil: 'networkidle', timeout: 60000 }).catch(() => {});
-          await page.waitForTimeout(3000);
-          await page.screenshot({ path: 'bench-results/shots/desktop-nav.png' });
-          await page.close();
-          page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'he-IL', isMobile: true, deviceScaleFactor: 2 });
-          await page.goto('https://savy.co.il/', { waitUntil: 'networkidle', timeout: 60000 }).catch(() => {});
-          await page.waitForTimeout(3000);
-          await page.screenshot({ path: 'bench-results/shots/mobile-hero.png' });
-          await browser.close();
-          console.log('shots done');
-          EOF
           {
-            echo "== widget tomato realism =="
-            URL="https://savy.co.il/embed/recipe?dbg=1&v=3&n=%D7%A9%D7%A7%D7%A9%D7%95%D7%A7%D7%94&ing=$(python3 -c "import urllib.parse;print(urllib.parse.quote('ביצים:6,עגבניה:4,בצל:1,גבינה בולגרית:1'))")"
+            API=https://supermarket-compare-production.up.railway.app/api
+            for q in "עגבניה" "בצל"; do
+              echo "== search $q (top 40 by storeCount) =="
+              curl -s -m 25 "$API/search?q=$(python3 -c "import urllib.parse;print(urllib.parse.quote('$q'))")&limit=40" | python3 -c "
+          import sys,json
+          d=json.load(sys.stdin)
+          for r in d.get('results',[]):
+              img=str(r.get('imageUrl') or '')
+              stamp='STAMP' if '/produce-img/' in img else '     '
+              print(f"  {stamp} sc={r.get('storeCount'):>5} cat={str(r.get('category'))[:14]:<14} {r.get('name')}")
+          " 2>&1 | head -45
+            done
+            echo "== widget v4 =="
+            URL="https://savy.co.il/embed/recipe?dbg=1&v=4&n=%D7%A9%D7%A7%D7%A9%D7%95%D7%A7%D7%94&ing=$(python3 -c "import urllib.parse;print(urllib.parse.quote('ביצים:6,עגבניה:4,בצל:1,גבינה בולגרית:1'))")"
             curl -s -m 40 "$URL" | grep -o '<!-- resolved:[^>]*>' | head -c 400; echo
-            node probe2.mjs
           } 2>&1 | tee bench-results/seo-probe.txt
       - name: Commit results
         if: always()
