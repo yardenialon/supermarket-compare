@@ -69,6 +69,13 @@ export async function importRoutes(app: any) {
     }
     }
     req.log?.warn({ err: lastErr?.message }, 'ocr failed');
-    return reply.code(502).send({ error: 'ocr failed', detail: String(lastErr?.message || '').slice(0, 160) });
+    // key fingerprint (safe: format prefix + length only) — catches a stale
+    // deploy, a quoted paste, or the variable landing on the wrong service
+    const k = process.env.ANTHROPIC_API_KEY || '';
+    return reply.code(502).send({
+      error: 'ocr failed',
+      detail: String(lastErr?.message || '').slice(0, 160),
+      key_shape: k ? `${k.slice(0, 7)}…(${k.length})` : 'MISSING',
+    });
   });
 }
