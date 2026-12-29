@@ -40,8 +40,21 @@ jobs:
             const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'he-IL' });
             try {
               await page.goto(t.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-              await page.waitForTimeout(12000); // SPA hydration + cart dialog
+              await page.waitForTimeout(10000); // SPA hydration + cart dialog
+              // dismiss cookie-consent overlays so the cart dialog is visible
+              for (const sel of ['button:has-text("מאשר/ת הכול")', 'button:has-text("מאשר/ת הכל")', 'button:has-text("אישור")', '.cky-btn-accept', '#onetrust-accept-btn-handler']) {
+                try { await page.click(sel, { timeout: 1500 }); console.log(`${t.name} clicked ${sel}`); break; } catch {}
+              }
+              await page.waitForTimeout(6000);
               await page.screenshot({ path: `bench-results/shots/${t.name}.png` });
+              // if a dialog/modal holds the imported cart, screenshot it too
+              try {
+                const dlg = page.locator('[role="dialog"], .modal, [class*="externalCart" i], [class*="import" i]').first();
+                if (await dlg.isVisible({ timeout: 2000 })) {
+                  await dlg.screenshot({ path: `bench-results/shots/${t.name}-dialog.png` });
+                  console.log(`${t.name} dialog text: ${(await dlg.textContent() || '').replace(/\s+/g,' ').slice(0,400)}`);
+                }
+              } catch {}
               const body = (await page.textContent('body').catch(() => '')) || '';
               const hits = ['עגלה', 'סל', 'קוטג', 'קפה', 'הוסף', 'מוצרים'].map(k => `${k}:${body.includes(k) ? 'Y' : 'n'}`).join(' ');
               console.log(`${t.name} OK title="${await page.title()}" ${hits}`);
