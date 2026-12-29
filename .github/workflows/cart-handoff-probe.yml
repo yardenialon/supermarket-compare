@@ -1,0 +1,65 @@
+name: Cart Handoff Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Install Playwright
+        run: |
+          npm init -y >/dev/null 2>&1 || true
+          npm i playwright >/dev/null 2>&1
+          npx playwright install --with-deps chromium >/dev/null 2>&1
+      - name: Probe cart hand-off URLs
+        run: |
+          set +e
+          mkdir -p bench-results/shots
+          cat > probe.mjs <<'EOF'
+          import { chromium } from 'playwright';
+          // coffee elite 200g x2, cottage tnuva 250g x1 — high-coverage EANs
+          const ITEMS = '7290000176420,2;7290000041445,1';
+          const enc = encodeURIComponent(ITEMS);
+          const targets = [
+            { name: 'rami-levy', url: `https://www.rami-levy.co.il/he/basket?items=${enc}` },
+            { name: 'keshet',    url: `https://www.keshet-teamim.co.il/?externalCart=${enc}&externalName=Savy` },
+            { name: 'tivtaam',   url: `https://www.tivtaam.co.il/?externalCart=${enc}&externalName=Savy` },
+            { name: 'victory',   url: `https://www.victoryonline.co.il/?externalCart=${enc}&externalName=Savy` },
+          ];
+          const browser = await chromium.launch({ args: ['--no-sandbox'] });
+          for (const t of targets) {
+            const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'he-IL' });
+            try {
+              await page.goto(t.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+              await page.waitForTimeout(12000); // SPA hydration + cart dialog
+              await page.screenshot({ path: `bench-results/shots/${t.name}.png` });
+              const body = (await page.textContent('body').catch(() => '')) || '';
+              const hits = ['עגלה', 'סל', 'קוטג', 'קפה', 'הוסף', 'מוצרים'].map(k => `${k}:${body.includes(k) ? 'Y' : 'n'}`).join(' ');
+              console.log(`${t.name} OK title="${await page.title()}" ${hits}`);
+            } catch (e) {
+              console.log(`${t.name} FAIL ${String(e).slice(0, 200)}`);
+              await page.screenshot({ path: `bench-results/shots/${t.name}.png` }).catch(() => {});
+            }
+            await page.close();
+          }
+          await browser.close();
+          EOF
+          node probe.mjs 2>&1 | tee bench-results/cart-handoff.txt
+      - name: Commit results
+        if: always()
+        run: |
+          git config user.name "savy-bench"
+          git config user.email "bench@savy.co.il"
+          git checkout -B bench-data
+          git add -f bench-results/cart-handoff.txt bench-results/shots
+          git commit -m "chore(bench): cart handoff probe [skip ci]" || echo "no changes"
+          git push -f origin bench-data

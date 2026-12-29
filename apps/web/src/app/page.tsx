@@ -2,6 +2,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { api, dealsApi } from "@/lib/api";
+import { buildCartUrl } from "@/lib/cartTransfer";
 import { useAuth } from "@/lib/useAuth";
 import { DealModal, HotDealsSlider } from "@/components/DealModal";
 import QuickAddProducts from "@/components/QuickAddProducts";
@@ -998,6 +999,15 @@ export default function Home() {
                         <div className={"font-mono font-black text-xl " + (i === 0 ? "text-emerald-600" : "text-stone-700")}>₪{c.total.toFixed(2)}</div>
                         {i === 0 && chainResults[1] && <div className="text-xs text-emerald-600">חיסכון ₪{(chainResults[1].total - c.total).toFixed(2)}</div>}
                         {i > 0 && <div className="text-xs text-stone-400">+₪{(c.total - chainResults[0].total).toFixed(2)}</div>}
+                        {(() => {
+                          const url = buildCartUrl(c.chainName, list.map(l => ({ barcode: l.product.barcode, qty: l.qty })));
+                          return url ? (
+                            <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+                              className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-2 py-1 rounded-lg transition">
+                              🛒 שלח סל לאתר
+                            </a>
+                          ) : null;
+                        })()}
                       </div>
                     </div>
                   ))}
@@ -1135,8 +1145,32 @@ export default function Home() {
                             return null;
                           })()}
 
+                          {/* Cart hand-off: open the chain's online store with this basket pre-filled */}
+                          {(() => {
+                            const cartItems = (store.breakdown || [])
+                              .map((b: any) => {
+                                const prod = list.find(l => l.product.id === b.productId);
+                                return { barcode: prod?.product.barcode, qty: b.qty || 1 };
+                              });
+                            const url = buildCartUrl(store.chainName, cartItems);
+                            if (!url) return null;
+                            const nTransfer = cartItems.filter(c => c.barcode && /^[0-9]{8,14}$/.test(c.barcode)).length;
+                            return (
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="mt-3 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition shadow-sm"
+                              >
+                                🛒 שלח את הסל לאתר {chainHe(store.chainName).replace(/ אונליין$/, '')}
+                                <span className="text-[10px] font-semibold opacity-80">({nTransfer} מתוך {list.length} מוצרים)</span>
+                              </a>
+                            );
+                          })()}
+
                           {/* Navigate button */}
-                          {store.storeName && (
+                          {store.storeName && !store.isOnline && (
                             <a
                               href={`https://waze.com/ul?q=${encodeURIComponent(store.storeName + (store.city && !store.city.match(/^\d+$/) ? ' ' + store.city : '') + ' ישראל')}&navigate=yes`}
                               target="_blank"
