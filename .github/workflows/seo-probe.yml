@@ -58,7 +58,7 @@ jobs:
           EOF
           {
             echo "== widget tomato realism =="
-            URL="https://savy.co.il/embed/recipe?dbg=1&n=%D7%A9%D7%A7%D7%A9%D7%95%D7%A7%D7%94&ing=$(python3 -c "import urllib.parse;print(urllib.parse.quote('ביצים:6,עגבניה:4,בצל:1,גבינה בולגרית:1'))")"
+            URL="https://savy.co.il/embed/recipe?dbg=1&v=3&n=%D7%A9%D7%A7%D7%A9%D7%95%D7%A7%D7%94&ing=$(python3 -c "import urllib.parse;print(urllib.parse.quote('ביצים:6,עגבניה:4,בצל:1,גבינה בולגרית:1'))")"
             curl -s -m 40 "$URL" | grep -o '<!-- resolved:[^>]*>' | head -c 400; echo
             node probe2.mjs
           } 2>&1 | tee bench-results/seo-probe.txt
