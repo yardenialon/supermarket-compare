@@ -94,8 +94,19 @@ export default function ChainBreakdown({
                   </div>
                 </div>
                 <div className="flex-shrink-0 text-left">
-                  <div className={`font-mono font-black text-sm ${medal?.rank === "1" ? "text-yellow-600" : "text-stone-700"}`}>₪{c.totalPrice}</div>
-                  <div className="text-[10px] text-stone-400 text-center">מדד {c.index}</div>
+                  {missingCount > 0 ? (
+                    <>
+                      {/* a partial basket's raw sum reads cheaper than complete
+                          baskets above it — mute it so the index does the talking */}
+                      <div className="font-mono font-bold text-sm text-stone-300">₪{c.totalPrice}</div>
+                      <div className="text-[10px] text-amber-600 font-bold text-center">סל חלקי</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className={`font-mono font-black text-sm ${medal?.rank === "1" ? "text-yellow-600" : "text-stone-700"}`}>₪{c.totalPrice}</div>
+                      <div className="text-[10px] text-stone-400 text-center">מדד {c.index}</div>
+                    </>
+                  )}
                 </div>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   className={`text-stone-300 transition-transform flex-shrink-0 ${isOpen ? "rotate-180" : ""}`}>
