@@ -26,46 +26,37 @@ jobs:
           mkdir -p bench-results/shots
           cat > probe.mjs <<'EOF'
           import { chromium } from 'playwright';
-          // coffee elite 200g x2, cottage tnuva 250g x1 — high-coverage EANs
           const ITEMS = '7290000176420,2;7290000041445,1';
-          const enc = encodeURIComponent(ITEMS);
-          const targets = [
-            { name: 'rami-levy', url: `https://www.rami-levy.co.il/he/basket?items=${enc}` },
-            { name: 'keshet',    url: `https://www.keshet-teamim.co.il/?externalCart=${enc}&externalName=Savy` },
-            { name: 'tivtaam',   url: `https://www.tivtaam.co.il/?externalCart=${enc}&externalName=Savy` },
-            { name: 'victory',   url: `https://www.victoryonline.co.il/?externalCart=${enc}&externalName=Savy` },
+          const variants = [
+            { name: 'victory-savy',   url: `https://www.victoryonline.co.il/?externalCart=${encodeURIComponent(ITEMS)}&externalName=Savy` },
+            { name: 'victory-grocer', url: `https://www.victoryonline.co.il/?externalCart=${encodeURIComponent(ITEMS)}&externalName=Grocer` },
+            { name: 'tivtaam-savy',   url: `https://www.tivtaam.co.il/?externalCart=${encodeURIComponent(ITEMS)}&externalName=Savy` },
           ];
           const browser = await chromium.launch({ args: ['--no-sandbox'] });
-          for (const t of targets) {
+          for (const v of variants) {
             const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'he-IL' });
             try {
-              await page.goto(t.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-              await page.waitForTimeout(10000); // SPA hydration + cart dialog
-              // dismiss cookie-consent overlays so the cart dialog is visible
-              for (const sel of ['button:has-text("מאשר/ת הכול")', 'button:has-text("מאשר/ת הכל")', 'button:has-text("אישור")', '.cky-btn-accept', '#onetrust-accept-btn-handler']) {
-                try { await page.click(sel, { timeout: 1500 }); console.log(`${t.name} clicked ${sel}`); break; } catch {}
+              await page.goto(v.url, { waitUntil: 'domcontentloaded', timeout: 50000 });
+              await page.waitForTimeout(9000);
+              for (const sel of ['button:has-text("מאשר/ת הכול")', 'button:has-text("מאשר/ת הכל")', '.cky-btn-accept']) {
+                try { await page.click(sel, { timeout: 1500 }); } catch {}
               }
-              await page.waitForTimeout(3000);
-              for (const sel of ['button:has-text("הבנתי")', 'button:has-text("אישור")', 'button:has-text("המשך")']) {
-                try { await page.click(sel, { timeout: 1500 }); console.log(`${t.name} clicked ${sel}`); } catch {}
+              await page.waitForTimeout(2000);
+              for (const sel of ['button:has-text("הבנתי")', 'button:has-text("אישור")']) {
+                try { await page.click(sel, { timeout: 1500 }); } catch {}
               }
-              await page.waitForTimeout(5000);
-              await page.screenshot({ path: `bench-results/shots/${t.name}.png` });
-              // if a dialog/modal holds the imported cart, screenshot it too
-              try {
-                const dlg = page.locator('[role="dialog"], .modal, [class*="externalCart" i], [class*="import" i]').first();
-                if (await dlg.isVisible({ timeout: 2000 })) {
-                  await dlg.screenshot({ path: `bench-results/shots/${t.name}-dialog.png` });
-                  console.log(`${t.name} dialog text: ${(await dlg.textContent() || '').replace(/\s+/g,' ').slice(0,400)}`);
-                }
-              } catch {}
+              await page.waitForTimeout(6000);
+              // cart counters + any modal text
+              const counters = await page.$$eval('[class*="cart" i], [class*="basket" i], [id*="cart" i]', els =>
+                els.map(e => (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60)).filter(t => t && t.length < 60).slice(0, 10));
+              console.log(`${v.name} counters:`, JSON.stringify(counters));
+              const dlg = await page.$$eval('[role="dialog"], .modal, [class*="modal" i]', els =>
+                els.filter(e => (e as HTMLElement).offsetParent !== null).map(e => (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 200)).slice(0, 2)).catch(() => []);
+              console.log(`${v.name} dialogs:`, JSON.stringify(dlg));
               const body = (await page.textContent('body').catch(() => '')) || '';
-              const hits = ['עגלה', 'סל', 'קוטג', 'קפה', 'הוסף', 'מוצרים'].map(k => `${k}:${body.includes(k) ? 'Y' : 'n'}`).join(' ');
-              console.log(`${t.name} OK title="${await page.title()}" ${hits}`);
-            } catch (e) {
-              console.log(`${t.name} FAIL ${String(e).slice(0, 200)}`);
-              await page.screenshot({ path: `bench-results/shots/${t.name}.png` }).catch(() => {});
-            }
+              console.log(`${v.name} products-in-dom: coffee=${body.includes('קפה')} cottage=${body.includes('קוטג')}`);
+              await page.screenshot({ path: `bench-results/shots/${v.name}.png` });
+            } catch (e) { console.log(`${v.name} FAIL ${String(e).slice(0, 150)}`); }
             await page.close();
           }
           await browser.close();
