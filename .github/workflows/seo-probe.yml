@@ -23,24 +23,51 @@ jobs:
         run: |
           set +e
           mkdir -p bench-results/shots
-          cat > probe-ocr.mjs <<'EOF'
-          import { chromium } from 'playwright';
-          const browser = await chromium.launch({ args: ['--no-sandbox'] });
-          const page = await browser.newPage({ viewport: { width: 500, height: 480 } });
-          await page.setContent(`<html dir="rtl"><body style="background:#fffef5;font-family:cursive;padding:30px">
-            <h3 style="margin:0 0 14px;text-decoration:underline">קניות לשבת</h3>
-            <div style="font-size:26px;line-height:1.7">חלב 3%<br>2 קוטג'<br>לחם פרוס<br>במבה x3<br>קפה נמס עלית</div></body></html>`);
-          await page.waitForTimeout(400);
-          const buf = await page.screenshot({ path: 'bench-results/shots/ocr-input.png' });
-          await browser.close();
-          const res = await fetch('https://supermarket-compare-production.up.railway.app/api/list/ocr', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image: buf.toString('base64'), mime: 'image/png' }),
-          });
-          console.log('OCR status', res.status);
-          console.log('OCR body', (await res.text()).slice(0, 600));
-          EOF
-          node probe-ocr.mjs 2>&1 | tee bench-results/seo-probe.txt
+          python3 - <<'PY' 2>&1 | tee bench-results/seo-probe.txt
+          import json, urllib.request, urllib.parse
+          API='https://supermarket-compare-production.up.railway.app/api'
+          cache={}
+          def has(q):
+              q=q.strip()
+              if q in cache: return cache[q]
+              try:
+                  with urllib.request.urlopen(f'{API}/search?q={urllib.parse.quote(q)}&limit=2', timeout=25) as r:
+                      ok=len(json.load(r).get('results',[]))>0
+              except Exception as e:
+                  print(f'    !! API error on "{q}": {e}')
+                  ok=True
+              cache[q]=ok
+              return ok
+          NUMS={'שתי':2,'שני':2,'שלוש':3}
+          def expand(line):
+              words=[w for w in line.split() if w]
+              if len(words)<2: return [line]
+              if has(line):
+                  print(f'  whole-line "{line}" HAS results -> kept whole')
+                  return [line]
+              segs=[]; cur=[]
+              for w in words:
+                  if w.isdigit() or w in NUMS:
+                      if cur: segs.append(' '.join(cur)); cur=[]
+                      continue
+                  if not cur: cur=[w]; continue
+                  t=' '.join(cur+[w])
+                  r=has(t)
+                  print(f'    "{t}" -> {"MATCH" if r else "cut"}')
+                  if r: cur.append(w)
+                  else: segs.append(' '.join(cur)); cur=[w]
+              if cur: segs.append(' '.join(cur))
+              return segs
+          for tr in ['חלב ביצים טונה לחם פרוס','חלב, ביצים, טונה, לחם פרוס','ביצים טונה לחם פרוס','קוטג גבינה לבנה במבה','חלב שתי ביצים טונה בשמן לחם אחיד']:
+              print(f'== transcript: "{tr}"')
+              # adaptive delimiter logic like parseFreeText
+              import re
+              if re.search(r'[\n,;]', tr): lines=[s.strip() for s in re.split(r'[,;]+', tr) if s.strip()]
+              else: lines=[tr]
+              out=[]
+              for l in lines: out+=expand(l)
+              print(f'  => segments: {out}')
+          PY
       - name: Commit results
         if: always()
         run: |
