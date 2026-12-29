@@ -9,23 +9,50 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 14
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: main
-      - name: Probe SEO suite live
+      - name: Install tools
+        run: |
+          sudo apt-get install -y -q fonts-noto-core imagemagick >/dev/null 2>&1 || true
+          npm init -y >/dev/null 2>&1; npm i playwright >/dev/null 2>&1
+          npx playwright install --with-deps chromium >/dev/null 2>&1
+      - name: Verify features live
         run: |
           set +e
-          mkdir -p bench-results
+          mkdir -p bench-results/shots
           {
-            URL="https://savy.co.il/embed/recipe?n=%D7%A9%D7%A7%D7%A9%D7%95%D7%A7%D7%94&dbg=1&ing=$(python3 -c "import urllib.parse;print(urllib.parse.quote('ביצים:6,עגבניה:4,בצל:1,גבינה בולגרית:1,קמח:1'))")"
+            API=https://supermarket-compare-production.up.railway.app/api
+            echo "== 1. widget CARTSTR =="
+            URL="https://savy.co.il/embed/recipe?dbg=1&n=%D7%A9%D7%A7%D7%A9%D7%95%D7%A7%D7%94&ing=$(python3 -c "import urllib.parse;print(urllib.parse.quote('ביצים:6,עגבניה:4,בצל:1,גבינה בולגרית:1'))")"
             html=$(curl -s -m 40 "$URL")
-            echo "len=$(echo "$html" | wc -c)"
-            echo "$html" | grep -o 'var CARTSTR=[^;]*' | head -c 400; echo
-            echo "$html" | grep -o "<!-- resolved:[^>]*>" | head -c 500; echo
-            echo "chips: $(echo "$html" | grep -o 'class="chip"' | wc -l)"
+            echo "$html" | grep -o 'var CARTSTR=[^;]*' | head -c 300; echo
+            echo "$html" | grep -o '<!-- resolved:[^>]*>' | head -c 400; echo
+            echo "== 2. OCR endpoint =="
+            printf 'חלב 3%%\n2 קוטג\nלחם פרוס\nבמבה x3\nקפה נמס' > /tmp/list.txt
+            convert -size 500x400 -background white -fill black -font Noto-Sans-Hebrew-Regular -pointsize 34 -gravity northeast caption:@/tmp/list.txt /tmp/list.png 2>/dev/null || convert -size 500x400 -background white -fill black -pointsize 34 -gravity northeast caption:@/tmp/list.txt /tmp/list.png
+            b64=$(base64 -w0 /tmp/list.png)
+            curl -s -m 60 -X POST "$API/list/ocr" -H 'Content-Type: application/json' -d "{\"image\":\"$b64\",\"mime\":\"image/png\"}" | head -c 600; echo
+            echo "== 3. screenshots =="
+            cat > /tmp/shots.mjs <<'EOF'
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch({ args: ['--no-sandbox'] });
+          let page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'he-IL' });
+          await page.goto('https://savy.co.il/', { waitUntil: 'networkidle', timeout: 60000 }).catch(()=>{});
+          await page.waitForTimeout(3000);
+          await page.screenshot({ path: 'bench-results/shots/desktop-nav.png' });
+          await page.close();
+          page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'he-IL', isMobile: true, deviceScaleFactor: 2 });
+          await page.goto('https://savy.co.il/', { waitUntil: 'networkidle', timeout: 60000 }).catch(()=>{});
+          await page.waitForTimeout(3000);
+          await page.screenshot({ path: 'bench-results/shots/mobile-hero.png' });
+          await browser.close();
+          console.log('shots done');
+          EOF
+            node /tmp/shots.mjs
           } 2>&1 | tee bench-results/seo-probe.txt
       - name: Commit results
         if: always()
@@ -33,6 +60,6 @@ jobs:
           git config user.name "savy-bench"
           git config user.email "bench@savy.co.il"
           git checkout -B bench-data
-          git add bench-results/seo-probe.txt
-          git commit -m "chore(bench): seo probe [skip ci]" || echo "no changes"
+          git add -f bench-results/seo-probe.txt bench-results/shots
+          git commit -m "chore(bench): feature verify [skip ci]" || echo "no changes"
           git push -f origin bench-data
