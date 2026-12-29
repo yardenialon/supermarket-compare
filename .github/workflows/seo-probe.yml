@@ -20,16 +20,11 @@ jobs:
           set +e
           mkdir -p bench-results
           {
-            API=https://supermarket-compare-production.up.railway.app/api
-            for q in "ביצים" "עגבניה" "בצל" "גבינה בולגרית" "קמח" "שוקולד מריר" "חמאה"; do
-              echo "== $q =="
-              curl -s -m 20 "$API/search?q=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote('$q'))")&limit=3" | python3 -c "
-          import sys,json
-          d=json.load(sys.stdin)
-          for r in d.get('results',[])[:3]:
-              print(' ',r.get('id'),repr(r.get('barcode')),r.get('storeCount'),r.get('name'))
-          " 2>&1
-            done
+            URL="https://savy.co.il/embed/recipe?n=%D7%A9%D7%A7%D7%A9%D7%95%D7%A7%D7%94&ing=$(python3 -c "import urllib.parse;print(urllib.parse.quote('ביצים:6;עגבניה:4;בצל:1;גבינה בולגרית:1;קמח:1'))")"
+            html=$(curl -s -m 40 "$URL")
+            echo "len=$(echo "$html" | wc -c)"
+            echo "$html" | grep -o 'var CARTSTR=[^;]*' | head -c 400; echo
+            echo "chips: $(echo "$html" | grep -o 'class="chip"' | wc -l)"
           } 2>&1 | tee bench-results/seo-probe.txt
       - name: Commit results
         if: always()
