@@ -147,7 +147,14 @@ export async function listRoutes(app) {
       .map(c => c.isOnline ? withDelivery(c, c.chainName) : c);
     const eff = (c: any) => (c.isOnline && c.totalWithDelivery != null) ? c.totalWithDelivery : c.total;
     deduped.sort((a, b) => a.missingCount !== b.missingCount ? a.missingCount - b.missingCount : eff(a) - eff(b));
-    return { bestStoreCandidates: deduped.slice(0, topN), totalStoresSearched: sm.size };
+    // delivery fees push online rows below the cut in nearby mode — the one
+    // combined board must still show the delivery option, so guarantee the
+    // best few online rows a seat after the physical results
+    const sliced = deduped.slice(0, topN);
+    if (!sliced.some((c: any) => c.isOnline)) {
+      sliced.push(...deduped.filter((c: any) => c.isOnline).slice(0, 3));
+    }
+    return { bestStoreCandidates: sliced, totalStoresSearched: sm.size };
   });
 }
 

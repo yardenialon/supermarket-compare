@@ -193,16 +193,7 @@ export default function HamburgerMenu({ listCount = 0 }: { listCount?: number })
 
               {/* Smart tools */}
               <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 px-3 pt-4 pb-1.5">כלים חכמים</p>
-              <NavItem
-                icon={<IconTag />}
-                label="מבצעים"
-                sublabel="מבצעים לפי רשת"
-                href="/deals"
-                onClick={close}
-                badge={<span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-500 font-semibold">🔥</span>}
-              />
-
-              <NavItem icon={<IconSearch />} label="השוואת סל קניות אונליין" sublabel="השווה סל קניות בין כל הרשתות" href="/online" onClick={close} />
+              <NavItem icon={<IconTag />} label="כמה עולה? מחירי יסוד" sublabel="חלב, לחם, ביצים — איפה הכי זול" href="/prices" onClick={close} />
               <NavItem
                 icon={<span className="text-lg">📷</span>}
                 label="סריקת מוצר"

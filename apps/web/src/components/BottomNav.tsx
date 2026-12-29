@@ -30,16 +30,13 @@ const tabs = [
     ),
   },
   {
-    href: '/deals',
-    label: 'מבצעים',
+    href: '/prices',
+    label: 'כמה עולה?',
     icon: (active: boolean) => (
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-        <path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"
-          stroke={active ? '#059669' : '#9ca3af'} strokeWidth="2"
-          strokeLinecap="round" strokeLinejoin="round"
-          fill={active ? '#d1fae5' : 'none'} />
-        <circle cx="7" cy="7" r="1.5"
-          fill={active ? '#059669' : '#9ca3af'} />
+        <path d="M3 3v18h18" stroke={active ? '#059669' : '#9ca3af'} strokeWidth="2" strokeLinecap="round" />
+        <path d="M7 13l3-3 3 2 5-6" stroke={active ? '#059669' : '#9ca3af'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="18" cy="6" r="1.6" fill={active ? '#059669' : '#9ca3af'} />
       </svg>
     ),
   },

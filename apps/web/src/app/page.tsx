@@ -2,7 +2,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { api, dealsApi } from "@/lib/api";
-import { buildCartUrl } from "@/lib/cartTransfer";
+import { buildCartUrl, onlineSiteUrl } from "@/lib/cartTransfer";
 import ListImport, { speechSupported } from "@/components/ListImport";
 import { parseFreeText } from "@/lib/listImport";
 import { useAuth } from "@/lib/useAuth";
@@ -1113,7 +1113,7 @@ export default function Home() {
                                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 font-semibold">עוד ₪{(store.deliveryFreeAbove - store.total).toFixed(0)} למשלוח חינם</span>
                                 )}
                                 {(() => {
-                                  const u = buildCartUrl(store.chainName, (store.breakdown || []).map((b: any) => { const prod = list.find(l => l.product.id === b.productId); return { barcode: prod?.product.barcode, qty: b.qty || 1 }; }));
+                                  const u = buildCartUrl(store.chainName, (store.breakdown || []).map((b: any) => { const prod = list.find(l => l.product.id === b.productId); return { barcode: prod?.product.barcode, qty: b.qty || 1 }; })) || (store.isOnline ? onlineSiteUrl(store.chainName) : null);
                                   return u ? (
                                     <span role="link" tabIndex={0}
                                       onClick={(e) => { e.stopPropagation(); window.open(u, '_blank', 'noopener'); }}
@@ -1216,7 +1216,15 @@ export default function Home() {
                                 return { barcode: prod?.product.barcode, qty: b.qty || 1 };
                               });
                             const url = buildCartUrl(store.chainName, cartItems);
-                            if (!url) return null;
+                            if (!url) {
+                              const site = store.isOnline ? onlineSiteUrl(store.chainName) : null;
+                              return site ? (
+                                <a href={site} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+                                  className="mt-3 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-600 text-white text-sm font-bold transition shadow-sm">
+                                  🌐 לאתר ההזמנות של {chainHe(store.chainName).replace(/ אונליין$/, '')}
+                                </a>
+                              ) : null;
+                            }
                             const nTransfer = cartItems.filter(c => c.barcode && /^[0-9]{8,14}$/.test(c.barcode)).length;
                             return (
                               <a

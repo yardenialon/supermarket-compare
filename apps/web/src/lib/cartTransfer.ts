@@ -56,6 +56,19 @@ export function buildCartUrl(chainName: string | null | undefined, items: CartTr
   return t.build(encoded);
 }
 
+// online stores we can't pre-fill a cart for — at least open their order site
+const SITES: { match: RegExp; url: string }[] = [
+  { match: /שופרסל|shufersal/i, url: 'https://www.shufersal.co.il/online/' },
+  { match: /החישוק/i, url: 'https://hahishook.com' },
+];
+
+/** Order-site URL for an online chain with no cart hand-off mechanism. */
+export function onlineSiteUrl(chainName: string | null | undefined): string | null {
+  if (!chainName) return null;
+  const hit = SITES.find((s) => s.match.test(chainName));
+  return hit ? hit.url : null;
+}
+
 /** Does this chain support cart hand-off at all? (for showing the button) */
 export function chainSupportsCartTransfer(chainName: string | null | undefined): boolean {
   return !!chainName && TEMPLATES.some((t) => t.match.test(chainName));
