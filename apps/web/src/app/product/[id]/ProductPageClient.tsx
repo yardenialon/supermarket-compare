@@ -416,10 +416,10 @@ export default function ProductPageClient({
               </div>
 
               {cheap > 0 && (
-                <div className="mt-3 flex items-baseline gap-2">
-                  <span className="font-mono font-black text-3xl text-emerald-600">₪{cheap.toFixed(2)}</span>
+                <div className="mt-3 flex items-baseline gap-x-2 gap-y-0.5 flex-wrap">
+                  <span className="font-mono font-black text-3xl text-emerald-600 whitespace-nowrap">₪{cheap.toFixed(2)}</span>
                   {exp > cheap && (
-                    <span className="text-sm text-stone-400">— ₪{exp.toFixed(2)} <span className="text-red-400">({((exp - cheap) / cheap * 100).toFixed(0)}% הפרש)</span></span>
+                    <span className="text-sm text-stone-400 whitespace-nowrap">עד ₪{exp.toFixed(2)}<span className="text-red-400 mr-1">(+{((exp - cheap) / cheap * 100).toFixed(0)}%)</span></span>
                   )}
                 </div>
               )}
@@ -474,10 +474,10 @@ export default function ProductPageClient({
         )}
         {/* Chain filter */}
         {uChains.length > 1 && (
-          <div className="bg-white rounded-xl border border-stone-100 px-4 py-3 flex flex-wrap gap-1.5">
+          <div className="bg-white rounded-xl border border-stone-100 px-3 py-2.5 flex gap-1.5 overflow-x-auto sm:flex-wrap [-webkit-overflow-scrolling:touch] [scrollbar-width:none]">
             <button
               onClick={() => setChainFilter(null)}
-              className={"px-3 py-1 rounded text-xs font-semibold transition " + (!chainFilter ? "bg-stone-900 text-white" : "text-stone-400 hover:text-stone-600")}
+              className={"shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition border " + (!chainFilter ? "bg-stone-900 text-white border-stone-900" : "text-stone-500 border-stone-150 bg-stone-50 hover:border-stone-300")}
             >
               הכל
             </button>
@@ -485,7 +485,7 @@ export default function ProductPageClient({
               <button
                 key={ch}
                 onClick={() => setChainFilter(chainFilter === ch ? null : ch)}
-                className={"px-3 py-1 rounded text-xs font-semibold transition flex items-center gap-1.5 " + (chainFilter === ch ? "text-white" : "text-stone-400 hover:text-stone-600")}
+                className={"shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 border " + (chainFilter === ch ? "text-white border-transparent" : "text-stone-500 border-stone-150 bg-stone-50 hover:border-stone-300")}
                 style={chainFilter === ch ? { backgroundColor: chainClr(ch) } : {}}
               >
                 <CLogo name={ch} size={16} />

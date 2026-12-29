@@ -13,15 +13,29 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // visitors who never logged in skip the roundtrip (it 401s on every page
+    // load otherwise); the flag is set on login below and cleared on logout
+    let authed = false;
+    try { authed = localStorage.getItem('savy-authed') === '1'; } catch {}
+    if (!authed) { setLoading(false); return; }
     fetch(`${API}/auth/me`, { credentials: 'include' })
       .then(r => r.json())
-      .then(d => { if (d.user) setUser(d.user); })
+      .then(d => {
+        if (d.user) setUser(d.user);
+        else { try { localStorage.removeItem('savy-authed'); } catch {} }
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
+  const setUserAndRemember = (u: User | null) => {
+    try { u ? localStorage.setItem('savy-authed', '1') : localStorage.removeItem('savy-authed'); } catch {}
+    setUser(u);
+  };
+
   async function logout() {
     await fetch(`${API}/auth/logout`, { method: 'POST', credentials: 'include' });
+    try { localStorage.removeItem('savy-authed'); } catch {}
     setUser(null);
   }
 
@@ -46,5 +60,5 @@ export function useAuth() {
     } catch { return null; }
   }
 
-  return { user, setUser, loading, logout, syncCartToCloud, loadCartFromCloud };
+  return { user, setUser: setUserAndRemember, loading, logout, syncCartToCloud, loadCartFromCloud };
 }
