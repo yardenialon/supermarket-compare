@@ -2,7 +2,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { api, dealsApi } from "@/lib/api";
-import { buildCartUrl, onlineSiteUrl } from "@/lib/cartTransfer";
+import { buildCartUrl, onlineSiteUrl, cartTransferInfo } from "@/lib/cartTransfer";
 import ListImport, { speechSupported } from "@/components/ListImport";
 import { parseFreeText } from "@/lib/listImport";
 import { useAuth } from "@/lib/useAuth";
@@ -1042,11 +1042,11 @@ export default function Home() {
                         {i === 0 && chainResults[1] && <div className="text-xs text-emerald-600">חיסכון ₪{(effTotal(chainResults[1]) - effTotal(c)).toFixed(2)}</div>}
                         {i > 0 && <div className="text-xs text-stone-400">+₪{(effTotal(c) - effTotal(chainResults[0])).toFixed(2)}</div>}
                         {(() => {
-                          const url = buildCartUrl(c.chainName, list.map(l => ({ barcode: l.product.barcode, qty: l.qty })));
-                          return url ? (
-                            <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-                              className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-2 py-1 rounded-lg transition">
-                              🛒 שלח סל לאתר
+                          const info = cartTransferInfo(c.chainName, list.map(l => ({ barcode: l.product.barcode, qty: l.qty })));
+                          return info ? (
+                            <a href={info.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+                              className={"mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-white px-2 py-1 rounded-lg transition " + (info.fills ? "bg-emerald-600 hover:bg-emerald-700" : "bg-sky-500 hover:bg-sky-600")}>
+                              {info.fills ? '🛒 שלח סל לאתר' : '🌐 להזמנה באתר'}
                             </a>
                           ) : null;
                         })()}
@@ -1113,7 +1113,7 @@ export default function Home() {
                                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 font-semibold">עוד ₪{(store.deliveryFreeAbove - store.total).toFixed(0)} למשלוח חינם</span>
                                 )}
                                 {(() => {
-                                  const u = buildCartUrl(store.chainName, (store.breakdown || []).map((b: any) => { const prod = list.find(l => l.product.id === b.productId); return { barcode: prod?.product.barcode, qty: b.qty || 1 }; })) || (store.isOnline ? onlineSiteUrl(store.chainName) : null);
+                                  const u = cartTransferInfo(store.chainName, (store.breakdown || []).map((b: any) => { const prod = list.find(l => l.product.id === b.productId); return { barcode: prod?.product.barcode, qty: b.qty || 1 }; }))?.url || null;
                                   return u ? (
                                     <span role="link" tabIndex={0}
                                       onClick={(e) => { e.stopPropagation(); window.open(u, '_blank', 'noopener'); }}
@@ -1215,27 +1215,21 @@ export default function Home() {
                                 const prod = list.find(l => l.product.id === b.productId);
                                 return { barcode: prod?.product.barcode, qty: b.qty || 1 };
                               });
-                            const url = buildCartUrl(store.chainName, cartItems);
-                            if (!url) {
-                              const site = store.isOnline ? onlineSiteUrl(store.chainName) : null;
-                              return site ? (
-                                <a href={site} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-                                  className="mt-3 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-600 text-white text-sm font-bold transition shadow-sm">
-                                  🌐 לאתר ההזמנות של {chainHe(store.chainName).replace(/ אונליין$/, '')}
-                                </a>
-                              ) : null;
-                            }
+                            const info = cartTransferInfo(store.chainName, cartItems);
+                            if (!info) return null;
                             const nTransfer = cartItems.filter(c => c.barcode && /^[0-9]{8,14}$/.test(c.barcode)).length;
+                            const nm = chainHe(store.chainName).replace(/ אונליין$/, '');
                             return (
                               <a
-                                href={url}
+                                href={info.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                className="mt-3 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition shadow-sm"
+                                className={"mt-3 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg text-white text-sm font-bold transition shadow-sm " + (info.fills ? "bg-emerald-600 hover:bg-emerald-700" : "bg-sky-500 hover:bg-sky-600")}
                               >
-                                🛒 שלח את הסל לאתר {chainHe(store.chainName).replace(/ אונליין$/, '')}
-                                <span className="text-[10px] font-semibold opacity-80">({nTransfer} מתוך {list.length} מוצרים)</span>
+                                {info.fills
+                                  ? <>🛒 שלח את הסל לאתר {nm} <span className="text-[10px] font-semibold opacity-80">({nTransfer} מתוך {list.length} מוצרים)</span></>
+                                  : <>🌐 להזמנה באתר {nm}</>}
                               </a>
                             );
                           })()}

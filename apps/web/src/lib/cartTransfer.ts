@@ -20,8 +20,12 @@ export interface CartTransferItem {
 const storAi = (domain: string) => (items: string) =>
   `https://${domain}/?externalCart=${items}&externalName=Savy`;
 
-const TEMPLATES: { match: RegExp; build: (items: string) => string }[] = [
-  { match: /רמי לוי|rami[ -]?lev/i, build: (i) => `https://www.rami-levy.co.il/he/basket?items=${i}` },
+// verified=true only after the cart ACTUALLY filled on the retailer's site
+// (owner-tested). Unverified entries still carry the externalCart param —
+// where the shop ignores it the link degrades to its homepage — but the UI
+// never promises a filled cart for them (ויקטורי burned us: shows 0 items).
+const TEMPLATES: { match: RegExp; build: (items: string) => string; verified?: boolean }[] = [
+  { match: /רמי לוי|rami[ -]?lev/i, build: (i) => `https://www.rami-levy.co.il/he/basket?items=${i}`, verified: true },
   { match: /טיב טעם|tiv ?ta/i, build: storAi("www.tivtaam.co.il") },
   { match: /ויקטורי|victory/i, build: storAi("www.victoryonline.co.il") },
   { match: /קרפור|carrefour|מגה|יינות ביתן|ybitan|mega/i, build: storAi("www.carrefour.co.il") },
@@ -67,6 +71,21 @@ export function onlineSiteUrl(chainName: string | null | undefined): string | nu
   if (!chainName) return null;
   const hit = SITES.find((s) => s.match.test(chainName));
   return hit ? hit.url : null;
+}
+
+/**
+ * Everything the order button needs: where it leads and whether we may
+ * honestly promise a pre-filled cart there.
+ */
+export function cartTransferInfo(chainName: string | null | undefined, items: CartTransferItem[]):
+  { url: string; fills: boolean } | null {
+  const t = chainName ? TEMPLATES.find((x) => x.match.test(chainName)) : null;
+  if (t) {
+    const url = buildCartUrl(chainName, items);
+    if (url) return { url, fills: !!t.verified };
+  }
+  const site = onlineSiteUrl(chainName);
+  return site ? { url: site, fills: false } : null;
 }
 
 /** Does this chain support cart hand-off at all? (for showing the button) */
