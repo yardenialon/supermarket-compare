@@ -45,7 +45,11 @@ jobs:
               for (const sel of ['button:has-text("מאשר/ת הכול")', 'button:has-text("מאשר/ת הכל")', 'button:has-text("אישור")', '.cky-btn-accept', '#onetrust-accept-btn-handler']) {
                 try { await page.click(sel, { timeout: 1500 }); console.log(`${t.name} clicked ${sel}`); break; } catch {}
               }
-              await page.waitForTimeout(6000);
+              await page.waitForTimeout(3000);
+              for (const sel of ['button:has-text("הבנתי")', 'button:has-text("אישור")', 'button:has-text("המשך")']) {
+                try { await page.click(sel, { timeout: 1500 }); console.log(`${t.name} clicked ${sel}`); } catch {}
+              }
+              await page.waitForTimeout(5000);
               await page.screenshot({ path: `bench-results/shots/${t.name}.png` });
               // if a dialog/modal holds the imported cart, screenshot it too
               try {
