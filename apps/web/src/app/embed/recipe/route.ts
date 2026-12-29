@@ -189,6 +189,8 @@ export async function GET(request: Request) {
   .cname small{font-size:10px;color:#f59e0b;font-weight:600}
   .best{font-size:9px;font-weight:800;color:#047857;background:#d1fae5;border-radius:999px;padding:2px 7px;margin-inline-start:4px;vertical-align:2px}
   .price{font-weight:900;font-size:17px;color:#44403c;letter-spacing:-.3px}
+  .order{flex-shrink:0;font-size:11px;font-weight:800;color:#fff;background:#059669;border-radius:9px;padding:4px 8px;text-decoration:none;margin-inline-start:6px;white-space:nowrap}
+  .order:hover{background:#047857}
   .win .price{color:#059669;font-size:19px}
   .chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:11px}
   .chips .lbl{font-size:10.5px;color:#059669;font-weight:700}
@@ -230,6 +232,15 @@ export async function GET(request: Request) {
 (function(){
   var items=${JSON.stringify(items)};
   var fallback=${JSON.stringify(+estimate.toFixed(2))};
+  // cart hand-off: EAN,qty pairs for the chains whose online store accepts a pre-filled cart
+  var CARTSTR=${JSON.stringify(found.filter((r) => /^[0-9]{8,14}$/.test(String(r.product!.barcode || ""))).map((r) => `${r.product!.barcode},${Math.max(1, Math.round(r.qty))}`).join(";"))};
+  function cartUrl(n){
+    if(!CARTSTR)return null;
+    var e=encodeURIComponent(CARTSTR);
+    if(/רמי לוי|rami[ -]?lev/i.test(n))return 'https://www.rami-levy.co.il/he/basket?items='+e;
+    var d=/טיב טעם|tiv ?ta/i.test(n)?'www.tivtaam.co.il':/ויקטורי|victory/i.test(n)?'www.victoryonline.co.il':/קרפור|carrefour|מגה|יינות ביתן|ybitan|mega/i.test(n)?'www.carrefour.co.il':/קשת|keshet/i.test(n)?'www.keshet-teamim.co.il':/מחסני השוק|mahsani|machsanei/i.test(n)?'www.mck.co.il':/פרש ?מרקט|fresh ?market/i.test(n)?'www.freshmarket.co.il':/פוליצר|politzer/i.test(n)?'www.politzer-c.co.il':null;
+    return d?'https://'+d+'/?externalCart='+e+'&externalName=Savy':null;
+  }
   var box=document.getElementById('chains'),save=document.getElementById('save'),saveAmt=document.getElementById('saveAmt');
   if(!items.length)return;
   var COLORS=['#e11d48','#2563eb','#f59e0b','#7c3aed','#0d9488','#db2777','#4f46e5','#ca8a04'];
@@ -262,10 +273,12 @@ export async function GET(request: Request) {
     if(complete.length>1&&worst-best>1){save.style.display='flex';saveAmt.textContent='₪'+(worst-best).toFixed(0)}
     box.innerHTML=ch.map(function(c){
       var nm=heName(c);
+      var ou=cartUrl((c.chainName||'')+' '+nm);
       return '<div class="row'+(c===winner?' win':'')+'">'
         +'<span class="avatar" style="background:'+color(nm)+'">'+escT(nm.charAt(0))+'</span>'
         +'<span class="cname"><b>'+escT(nm)+(c===winner?'<span class="best">הכי זול 🏆</span>':'')+'</b>'
         +(c.missingCount>0?'<small>חסרים '+c.missingCount+' מצרכים</small>':'')+'</span>'
+        +(ou?'<a class="order" href="'+ou+'" target="_blank" rel="noopener noreferrer">🛒 להזמנה</a>':'')
         +'<span class="price">₪'+eff(c).toFixed(2)+'</span></div>';
     }).join('');
   }
