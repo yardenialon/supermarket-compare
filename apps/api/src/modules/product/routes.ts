@@ -198,6 +198,9 @@ export async function productRoutes(app: any) {
         JOIN store s ON s.id = sp.store_id
         JOIN retailer_chain rc ON rc.id = s.chain_id
         WHERE sp.product_id = $1
+          -- national view: Eilat branches are VAT-free, their prices would
+          -- top every "cheapest in Israel" list misleadingly
+          AND s.name NOT ILIKE '%אילת%' AND COALESCE(s.city,'') NOT ILIKE '%אילת%'
         ORDER BY sp.price ASC LIMIT 50
       `, [id]);
     }

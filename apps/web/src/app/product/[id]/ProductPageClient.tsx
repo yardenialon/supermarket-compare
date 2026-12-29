@@ -406,7 +406,7 @@ export default function ProductPageClient({
               <h1 className="font-black text-2xl text-stone-800 leading-snug">{name}</h1>
               <div className="text-sm text-stone-400 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
                 {brand && <span>{brand}</span>}
-                {unitQty && unitQty !== "0" && <span>{unitQty} {unitMeasure}</span>}
+                {unitQty && unitQty !== "0" && unitMeasure && <span>{String(+unitQty === Math.floor(+unitQty) ? Math.floor(+unitQty) : unitQty)} {unitMeasure}</span>}
                 {barcode && <span>ברקוד: {barcode}</span>}
                 {category && (
                   <Link href={`/category/${encodeURIComponent(category)}`} className="text-emerald-600 hover:underline font-medium">
@@ -520,7 +520,7 @@ export default function ProductPageClient({
                       </div>
                       <div className="text-xs text-stone-400 mt-0.5">
                         {p.storeName}
-                        {p.city && p.city !== "0" && !p.city.match(/^\d+$/) && ` · ${p.city}`}
+                        {p.city && p.city !== "0" && !p.city.match(/^\d+$/) && p.city.toLowerCase() !== "unknown" && ` · ${p.city}`}
                         {p.dist != null && <span className="text-blue-400 mr-1"> · {distToKm(p.dist).toFixed(1)} ק״מ</span>}
                         {cheap > 0 && p.price > cheap && (
                           <span className="text-red-400 mr-1"> +{((p.price - cheap) / cheap * 100).toFixed(0)}%</span>

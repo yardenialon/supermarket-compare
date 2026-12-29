@@ -625,10 +625,14 @@ export default function Home() {
     </div>
             </div>
           </div>
-          <div className="flex items-center justify-center gap-3 mt-2">
-            <p className="text-[11px] text-gray-400">📱 סריקת ברקוד ו-🎤 חיפוש קולי — בסמלים משמאל</p>
-            <button onClick={() => { setImportInitial(""); setImportVoice(false); setImportOpen(true); }} className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 underline underline-offset-2">
-              📋 ייבוא רשימה (הדבקה · צילום · קול)
+          <div className="flex items-center justify-center gap-2 mt-2.5">
+            <button onClick={() => { setImportInitial(""); setImportVoice(false); setImportOpen(true); }}
+              className="flex items-center gap-1.5 text-[11px] font-bold text-stone-500 bg-white border border-stone-200 hover:border-emerald-300 hover:text-emerald-700 rounded-full px-3 py-1.5 transition shadow-sm">
+              📋 הדביקו או צלמו רשימת קניות
+            </button>
+            <button onClick={heroVoice}
+              className="flex items-center gap-1.5 text-[11px] font-bold text-stone-500 bg-white border border-stone-200 hover:border-emerald-300 hover:text-emerald-700 rounded-full px-3 py-1.5 transition shadow-sm">
+              🎤 תגידו רשימה בקול
             </button>
           </div>
         </div>

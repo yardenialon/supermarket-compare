@@ -85,7 +85,7 @@ export default function BottomNav() {
 
       <nav className="fixed bottom-0 left-0 right-0 z-50 md:hidden" dir="rtl">
         {/* רקע */}
-        <div className="absolute inset-0 bg-white/92 backdrop-blur-xl border-t border-gray-100" />
+        <div className="absolute inset-0 bg-white/[0.985] backdrop-blur-xl border-t border-gray-200 shadow-[0_-4px_16px_rgba(0,0,0,0.04)]" />
 
         <div className="relative flex items-end justify-around px-1 pb-safe pt-2 h-16">
           {tabs.slice(0, 2).map((tab) => {

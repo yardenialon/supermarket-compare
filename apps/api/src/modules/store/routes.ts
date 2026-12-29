@@ -118,8 +118,15 @@ export async function storeRoutes(app) {
 
   app.get('/chains', async () => { const r = await query('SELECT rc.id, rc.name, rc.name_he as "nameHe", COUNT(DISTINCT s.id)::int as "storeCount" FROM retailer_chain rc LEFT JOIN store s ON s.chain_id=rc.id WHERE rc.is_active=true GROUP BY rc.id ORDER BY rc.name'); return { chains: r.rows }; });
   // קריאת מדד מחירים מ-cache — basket קודם, אחר כך auto
+  let indexRefreshing = false;
   app.get('/price-index', async (req: any, reply: any) => {
     const result = await query("SELECT data, computed_at FROM price_index_cache WHERE type='basket' ORDER BY computed_at DESC LIMIT 1");
+    // self-heal: recompute in the background when the cached index is stale
+    const at = result.rows[0]?.computed_at ? new Date(result.rows[0].computed_at).getTime() : 0;
+    if (!indexRefreshing && Date.now() - at > 24 * 60 * 60 * 1000) {
+      indexRefreshing = true;
+      computeBasketIndex().catch(() => {}).finally(() => { indexRefreshing = false; });
+    }
     if (!result.rows[0]) {
       const fallback = await query('SELECT data, computed_at FROM price_index_cache ORDER BY computed_at DESC LIMIT 1');
       if (!fallback.rows[0]) return reply.code(404).send({ error: 'No data yet' });
@@ -348,13 +355,12 @@ export async function storeRoutes(app) {
     return { success: true };
   });
 
-  // POST /savy-basket/compute — חישוב מדד לפי המוצרים שנבחרו
-  app.post('/savy-basket/compute', async (req: any, reply: any) => {
-    if (!process.env.ADMIN_PASSWORD || req.headers['x-admin-key'] !== process.env.ADMIN_PASSWORD) {
-      return reply.code(401).send({ error: 'Unauthorized' });
-    }
+  // basket index compute — shared by the admin endpoint and the lazy
+  // self-refresh in GET /price-index (the index sat frozen on its March
+  // compute because nothing ever called the admin endpoint again)
+  async function computeBasketIndex() {
     const basket = await query('SELECT product_id FROM savy_basket');
-    if (!basket.rows.length) return reply.code(400).send({ error: 'Basket is empty' });
+    if (!basket.rows.length) return { error: 'Basket is empty' };
     const productIds = basket.rows.map((r: any) => r.product_id);
 
     // מחיר MIN לכל מוצר בכל רשת, ללא אילת וללא אינטרנט
@@ -387,7 +393,7 @@ export async function storeRoutes(app) {
     `, [productIds, Math.floor(productIds.length * 0.7)]);
 
     const rows = result.rows as any[];
-    if (!rows.length) return reply.code(500).send({ error: 'No data' });
+    if (!rows.length) return { error: 'No data' };
 
     const minAvg = Math.min(...rows.map(r => Number(r.avgPrice)));
     const chains = rows.map(r => ({
@@ -404,6 +410,15 @@ export async function storeRoutes(app) {
     await query("DELETE FROM price_index_cache WHERE type='basket' AND id NOT IN (SELECT id FROM price_index_cache WHERE type='basket' ORDER BY computed_at DESC LIMIT 5)");
 
     return { success: true, chains: chains.length };
+  }
+
+  app.post('/savy-basket/compute', async (req: any, reply: any) => {
+    if (!process.env.ADMIN_PASSWORD || req.headers['x-admin-key'] !== process.env.ADMIN_PASSWORD) {
+      return reply.code(401).send({ error: 'Unauthorized' });
+    }
+    const out = await computeBasketIndex();
+    if ((out as any).error) return reply.code(400).send(out);
+    return out;
   });
 
   // GET /compare/staple/:id — chain-level price breakdown for one anchor product
