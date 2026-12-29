@@ -261,7 +261,9 @@ export async function GET(request: Request) {
     return / אונליין$/.test(c.chainName||'')?nm+' אונליין':nm;
   }
   function show(ch){
-    var eff=function(c){return c.promoTotal!=null?c.promoTotal:c.total};
+    var eff=function(c){var t=c.promoTotal!=null?c.promoTotal:c.total;if(c.isOnline&&c.totalWithDelivery!=null){t+=(c.totalWithDelivery-c.total)}return t};
+    // an online row below the chain's minimum order can't be ordered at all
+    ch=ch.filter(function(c){return !(c.isOnline&&c.belowMinOrder)});
     // cheapest first, always — a pricier basket above a cheaper one reads as
     // a bug ("הכי זול" over higher numbers). The trophy goes to the cheapest
     // MOST-COMPLETE basket; rows with gaps carry their orange note.
@@ -285,7 +287,9 @@ export async function GET(request: Request) {
       return '<div class="row'+(c===winner?' win':'')+'">'
         +'<span class="avatar" style="background:'+color(nm)+'">'+escT(nm.charAt(0))+'</span>'
         +'<span class="cname"><b>'+escT(nm)+(c===winner?'<span class="best">הכי זול 🏆</span>':'')+'</b>'
-        +(c.missingCount>0?'<small>חסרים '+c.missingCount+' מצרכים</small>':'')+'</span>'
+        +(c.missingCount>0?'<small>חסרים '+c.missingCount+' מצרכים</small>':'')
+        +(c.isOnline&&c.totalWithDelivery!=null&&c.totalWithDelivery>c.total?'<small style="color:#0ea5e9">כולל משלוח ₪'+(c.totalWithDelivery-c.total).toFixed(2)+'</small>':'')
+        +(c.isOnline&&c.deliveryFreeApplied?'<small style="color:#059669">משלוח חינם ✓</small>':'')+'</span>'
         +(ou?'<a class="order" href="'+ou+'" target="_blank" rel="noopener noreferrer">🛒 להזמנה</a>':'')
         +'<span class="price">₪'+eff(c).toFixed(2)+'</span></div>';
     }).join('');

@@ -1,4 +1,5 @@
 import { query } from '../../db.js';
+import { withDelivery } from './delivery.js';
 
 // ─── Conditional promo engine (layer 2) ─────────────────────────────
 // Applies a promo to a basket line only when the line's quantity meets the
@@ -140,8 +141,12 @@ export async function listRoutes(app) {
       if (!b || c.missingCount < b.missingCount ||
           (c.missingCount === b.missingCount && c.total < b.total)) bestOnline.set(c.chainName, c);
     }
-    const deduped = cands.filter(c => !c.isOnline || bestOnline.get(c.chainName) === c);
-    deduped.sort((a, b) => a.missingCount !== b.missingCount ? a.missingCount - b.missingCount : a.total - b.total);
+    const deduped = cands.filter(c => !c.isOnline || bestOnline.get(c.chainName) === c)
+      // online rows carry delivery terms, and compete on what you'd actually
+      // pay: products + delivery (fee waived above the free threshold)
+      .map(c => c.isOnline ? withDelivery(c, c.chainName) : c);
+    const eff = (c: any) => (c.isOnline && c.totalWithDelivery != null) ? c.totalWithDelivery : c.total;
+    deduped.sort((a, b) => a.missingCount !== b.missingCount ? a.missingCount - b.missingCount : eff(a) - eff(b));
     return { bestStoreCandidates: deduped.slice(0, topN), totalStoresSearched: sm.size };
   });
 }
@@ -219,10 +224,14 @@ export async function sharedListRoutes(app: any) {
           bestStore = { ...store, total: +total.toFixed(2), availableCount: available, missingCount: items.length - available, promoSavings: +promoSavings.toFixed(2), ...promoTotals(items, store.storeId, store.prices, promoIdxBC), breakdown: bd };
         }
       }
-      if (bestStore) results.push({ chainName, ...bestStore });
+      if (bestStore) {
+        const row = { chainName, ...bestStore };
+        results.push(row.isOnline ? withDelivery(row, chainName) : row);
+      }
     }
 
-    results.sort((a: any, b: any) => a.missingCount !== b.missingCount ? a.missingCount - b.missingCount : a.total - b.total);
+    const effBC = (c: any) => (c.isOnline && c.totalWithDelivery != null) ? c.totalWithDelivery : c.total;
+    results.sort((a: any, b: any) => a.missingCount !== b.missingCount ? a.missingCount - b.missingCount : effBC(a) - effBC(b));
     return { chains: results };
   });
 

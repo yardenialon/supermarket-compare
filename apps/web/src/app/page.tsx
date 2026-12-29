@@ -25,7 +25,10 @@ const API = (process.env.NEXT_PUBLIC_API_URL || 'https://supermarket-compare-pro
 interface Product { id: number; barcode: string; name: string; brand: string; unitQty: string; unitMeasure: string; matchScore: number; minPrice: number | null; maxPrice: number | null; storeCount: number; imageUrl?: string | null; }
 interface Price { price: number; isPromo: boolean; storeId: number; storeName: string; city: string; chainName: string; subchainName?: string; dist?: number; isOnline?: boolean; deeplink?: string | null; }
 interface ListItem { product: Product; qty: number; }
-interface StoreResult { storeId: number; storeName: string; chainName: string; subchainName?: string; city: string; isOnline?: boolean; total: number; availableCount: number; missingCount: number; promoSavings?: number; promoTotal?: number; promoClubTotal?: number; dist?: number; breakdown: { productId: number; price: number; qty: number; subtotal: number }[]; }
+// what you'd actually pay: online rows include delivery (fee waived above the free threshold)
+const effTotal = (s: { total: number; isOnline?: boolean; totalWithDelivery?: number | null }) =>
+  (s.isOnline && s.totalWithDelivery != null) ? s.totalWithDelivery : s.total;
+interface StoreResult { storeId: number; storeName: string; chainName: string; subchainName?: string; city: string; isOnline?: boolean; total: number; deliveryFee?: number | null; deliveryMinOrder?: number | null; deliveryFreeAbove?: number | null; deliveryNote?: string | null; deliveryFreeApplied?: boolean; belowMinOrder?: boolean; totalWithDelivery?: number | null; availableCount: number; missingCount: number; promoSavings?: number; promoTotal?: number; promoClubTotal?: number; dist?: number; breakdown: { productId: number; price: number; qty: number; subtotal: number }[]; }
 
 const CHAINS: Record<string, { he: string; color: string; logo: string }> = {
   'Shufersal':    { he: 'שופרסל',        color: '#e11d48', logo: '/logos/shufersal.png' },
@@ -1028,9 +1031,12 @@ export default function Home() {
                         {c.missingCount > 0 && <div className="text-xs text-red-400">חסרים {c.missingCount} מוצרים</div>}
                       </div>
                       <div className="shrink-0 text-left">
-                        <div className={"font-mono font-black text-xl " + (i === 0 ? "text-emerald-600" : "text-stone-700")}>₪{c.total.toFixed(2)}</div>
-                        {i === 0 && chainResults[1] && <div className="text-xs text-emerald-600">חיסכון ₪{(chainResults[1].total - c.total).toFixed(2)}</div>}
-                        {i > 0 && <div className="text-xs text-stone-400">+₪{(c.total - chainResults[0].total).toFixed(2)}</div>}
+                        <div className={"font-mono font-black text-xl " + (i === 0 ? "text-emerald-600" : "text-stone-700")}>₪{effTotal(c).toFixed(2)}</div>
+                        {c.isOnline && c.totalWithDelivery != null && !c.deliveryFreeApplied && <div className="text-[10px] text-stone-400">כולל משלוח ₪{(c.totalWithDelivery - c.total).toFixed(2)}</div>}
+                        {c.isOnline && c.deliveryFreeApplied && <div className="text-[10px] font-bold text-emerald-500">🚚 משלוח חינם ✓</div>}
+                        {c.isOnline && c.belowMinOrder && c.deliveryMinOrder != null && <div className="text-[10px] font-bold text-amber-600">⚠️ מינימום ₪{c.deliveryMinOrder}</div>}
+                        {i === 0 && chainResults[1] && <div className="text-xs text-emerald-600">חיסכון ₪{(effTotal(chainResults[1]) - effTotal(c)).toFixed(2)}</div>}
+                        {i > 0 && <div className="text-xs text-stone-400">+₪{(effTotal(c) - effTotal(chainResults[0])).toFixed(2)}</div>}
                         {(() => {
                           const url = buildCartUrl(c.chainName, list.map(l => ({ barcode: l.product.barcode, qty: l.qty })));
                           return url ? (
@@ -1057,7 +1063,7 @@ export default function Home() {
                   </label>
                 )}
                 {listResults.map((store: StoreResult, i: number) => {
-                  const sav = i > 0 ? (store.total - listResults[0].total) : 0;
+                  const sav = i > 0 ? (effTotal(store) - effTotal(listResults[0])) : 0;
                   const foundIds = new Set(store.breakdown?.map((b: any) => b.productId) || []);
                   const missing = list.filter(l => !foundIds.has(l.product.id));
                   const isOpen = expandedStore === i;
@@ -1077,7 +1083,9 @@ export default function Home() {
                             <div className="flex items-start justify-between gap-2">
                               <div className="font-black text-base text-stone-800 leading-tight">{store.subchainName ? subchainHe(store.subchainName) : chainHe(store.chainName)}{store.isOnline && <span className="text-[9px] font-bold bg-sky-100 text-sky-700 px-1.5 py-0.5 rounded-full mr-1.5 align-middle">🚚 אונליין</span>}</div>
                               <div className="shrink-0 text-right">
-                                <div className={"font-mono font-black text-xl leading-tight " + (isWinner ? "text-emerald-600" : "text-stone-700")}>₪{store.total.toFixed(2)}</div>
+                                <div className={"font-mono font-black text-xl leading-tight " + (isWinner ? "text-emerald-600" : "text-stone-700")}>₪{effTotal(store).toFixed(2)}</div>
+                                {store.isOnline && store.totalWithDelivery != null && !store.deliveryFreeApplied && <div className="text-[10px] text-stone-400">מוצרים ₪{store.total.toFixed(2)} + משלוח ₪{(store.totalWithDelivery - store.total).toFixed(2)}</div>}
+                                {store.isOnline && store.deliveryFreeApplied && <div className="text-[10px] font-bold text-emerald-500">🚚 משלוח חינם ✓</div>}
                                 {sav > 0 && <div className="text-xs text-red-400 font-semibold">+₪{sav.toFixed(2)}</div>}
                                 {isWinner && listResults.length > 1 && <div className="text-xs text-emerald-600 font-bold">הכי זול ✓</div>}
                               </div>
@@ -1091,6 +1099,15 @@ export default function Home() {
                               <div className="flex items-center gap-2">
                                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">{store.availableCount} נמצאו</span>
                                 {store.missingCount > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-50 text-red-500 font-semibold">{store.missingCount} חסרים</span>}
+                                {store.isOnline && store.belowMinOrder && store.deliveryMinOrder != null && (
+                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold">⚠️ מינימום הזמנה ₪{store.deliveryMinOrder} — חסרים ₪{(store.deliveryMinOrder - store.total).toFixed(0)}</span>
+                                )}
+                                {store.isOnline && store.deliveryFee == null && store.deliveryNote && (
+                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-500 font-semibold">🚚 {store.deliveryNote}</span>
+                                )}
+                                {store.isOnline && !store.deliveryFreeApplied && store.deliveryFreeAbove != null && store.total < store.deliveryFreeAbove && (store.deliveryFreeAbove - store.total) <= 120 && (
+                                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 font-semibold">עוד ₪{(store.deliveryFreeAbove - store.total).toFixed(0)} למשלוח חינם</span>
+                                )}
                                 {(() => {
                                   const u = buildCartUrl(store.chainName, (store.breakdown || []).map((b: any) => { const prod = list.find(l => l.product.id === b.productId); return { barcode: prod?.product.barcode, qty: b.qty || 1 }; }));
                                   return u ? (
@@ -1160,7 +1177,7 @@ export default function Home() {
                           {/* Savings banner */}
                           {isWinner && listResults.length > 1 && (
                             <div className="mt-3 text-center text-xs font-bold text-emerald-600 bg-emerald-50 py-2 rounded-lg">
-                              💰 חיסכון של ₪{(listResults[listResults.length - 1].total - store.total).toFixed(2)} לעומת הכי יקר
+                              💰 חיסכון של ₪{(effTotal(listResults[listResults.length - 1]) - effTotal(store)).toFixed(2)} לעומת הכי יקר
                             </div>
                           )}
 
