@@ -30,9 +30,13 @@ export async function importRoutes(app: any) {
     }
     const data = image.replace(/^data:[^;]+;base64,/, '');
 
+    // the account's key may not cover every model generation — walk down
+    let lastErr: any = null;
+    const MODELS = ['claude-haiku-5-5', 'claude-3-5-haiku-latest', 'claude-sonnet-4-20250514'];
+    for (const model of MODELS) {
     try {
       const res = await anthropic.messages.create({
-        model: 'claude-haiku-5-5',
+        model,
         max_tokens: 1000,
         messages: [{
           role: 'user',
@@ -57,8 +61,14 @@ export async function importRoutes(app: any) {
         .slice(0, 40);
       return { items };
     } catch (e: any) {
-      req.log?.warn({ err: e?.message }, 'ocr failed');
-      return reply.code(502).send({ error: 'ocr failed' });
+      lastErr = e;
+      const status = e?.status || e?.response?.status;
+      // model unknown to this key -> try the next one; anything else is final
+      if (status === 404 || status === 400 || status === 403) continue;
+      break;
     }
+    }
+    req.log?.warn({ err: lastErr?.message }, 'ocr failed');
+    return reply.code(502).send({ error: 'ocr failed', detail: String(lastErr?.message || '').slice(0, 160) });
   });
 }

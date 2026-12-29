@@ -450,24 +450,11 @@ export default function Home() {
   };
   const [importOpen, setImportOpen] = useState(false);
   const [importInitial, setImportInitial] = useState("");
-  const [heroListening, setHeroListening] = useState(false);
-  const heroVoice = () => {
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) { setImportInitial(""); setImportOpen(true); return; }
-    const rec = new SR();
-    rec.lang = 'he-IL'; rec.interimResults = false; rec.maxAlternatives = 1;
-    rec.onstart = () => setHeroListening(true);
-    rec.onend = () => setHeroListening(false);
-    rec.onerror = () => setHeroListening(false);
-    rec.onresult = (e: any) => {
-      const tr = Array.from(e.results).map((r: any) => r[0].transcript).join(' ').trim();
-      if (!tr) return;
-      const parsed = parseFreeText(tr);
-      if (parsed.length > 1) { setImportInitial(tr); setImportOpen(true); }
-      else onInput(tr);
-    };
-    try { rec.start(); } catch {}
-  };
+  const [importVoice, setImportVoice] = useState(false);
+  const heroListening = false;
+  // the mic opens the full list-dictation flow: speak item after item,
+  // each becomes a chip, then per-item alternatives before adding
+  const heroVoice = () => { setImportInitial(""); setImportVoice(true); setImportOpen(true); };
   const removeFromList = (id: number) => setList(prev => prev.filter(i => i.product.id !== id));
   const updateQty = (id: number, qty: number) => { if (qty <= 0) { removeFromList(id); return; } setList(prev => prev.map(i => i.product.id === id ? { ...i, qty } : i)); };
 
@@ -533,7 +520,7 @@ export default function Home() {
   return (
     <div className="pb-24">
       {/* Toast */}
-      <ListImport open={importOpen} initialText={importInitial} onClose={() => setImportOpen(false)} onAdd={(rows) => bulkAddToList(rows as any)} />
+      <ListImport open={importOpen} initialText={importInitial} autoVoice={importVoice} onClose={() => { setImportOpen(false); setImportVoice(false); }} onAdd={(rows) => bulkAddToList(rows as any)} />
       {toast && <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50"><div className="bg-stone-900 text-white px-5 py-2.5 rounded-xl shadow-2xl text-sm flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center text-[10px]">✓</span>{toast}{toast.includes('נוספו') ? '' : ' נוסף לרשימה'}</div></div>}
 
       {/* Hamburger Menu Button */}
@@ -637,7 +624,7 @@ export default function Home() {
           </div>
           <div className="flex items-center justify-center gap-3 mt-2">
             <p className="text-[11px] text-gray-400">📱 סריקת ברקוד ו-🎤 חיפוש קולי — בסמלים משמאל</p>
-            <button onClick={() => { setImportInitial(""); setImportOpen(true); }} className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 underline underline-offset-2">
+            <button onClick={() => { setImportInitial(""); setImportVoice(false); setImportOpen(true); }} className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 underline underline-offset-2">
               📋 ייבוא רשימה (הדבקה · צילום · קול)
             </button>
           </div>
@@ -1104,6 +1091,16 @@ export default function Home() {
                               <div className="flex items-center gap-2">
                                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">{store.availableCount} נמצאו</span>
                                 {store.missingCount > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-50 text-red-500 font-semibold">{store.missingCount} חסרים</span>}
+                                {(() => {
+                                  const u = buildCartUrl(store.chainName, (store.breakdown || []).map((b: any) => { const prod = list.find(l => l.product.id === b.productId); return { barcode: prod?.product.barcode, qty: b.qty || 1 }; }));
+                                  return u ? (
+                                    <span role="link" tabIndex={0}
+                                      onClick={(e) => { e.stopPropagation(); window.open(u, '_blank', 'noopener'); }}
+                                      className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500 text-white font-bold cursor-pointer hover:bg-sky-600 transition shadow-sm">
+                                      🛒 להזמנה אונליין
+                                    </span>
+                                  ) : null;
+                                })()}
                               </div>
                               <span className={"text-stone-300 transition-transform text-lg " + (isOpen ? "rotate-90" : "")} style={{ display: 'inline-block' }}>‹</span>
                             </div>

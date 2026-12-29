@@ -59,14 +59,14 @@ export function parseFreeText(text: string): ParsedLine[] {
 }
 
 export interface ResolvedRow extends ParsedLine {
-  product: any | null; // Savy product from /search, or null when unresolved
+  product: any | null;   // chosen Savy product, or null when unresolved
+  candidates: any[];     // ranked alternatives for the swap picker
 }
 
-/** Pick the best search candidate for a free-text item name. */
-function pickBest(q: string, results: any[]): any | null {
+/** Rank search candidates for a free-text item name, best first. */
+function rankCandidates(q: string, results: any[]): any[] {
   const cands = (results || []).filter((p) => p.minPrice != null && (p.storeCount || 0) > 5);
-  if (!cands.length) return null;
-  const scored = cands.map((p) => {
+  return cands.map((p) => {
     const name = String(p.name || '').trim();
     let s = 0;
     if (name === q) s += 40;
@@ -74,19 +74,19 @@ function pickBest(q: string, results: any[]): any | null {
     else if (name.includes(q)) s += 8;
     s += Math.min(15, (p.storeCount || 0) / 120);
     return { p, s };
-  }).sort((a, b) => b.s - a.s);
-  return scored[0].p;
+  }).sort((a, b) => b.s - a.s).map((x) => x.p);
 }
 
 export async function resolveLines(apiBase: string, lines: ParsedLine[]): Promise<ResolvedRow[]> {
   const out = await Promise.all(lines.map(async (l) => {
     try {
-      const res = await fetch(`${apiBase}/api/search?q=${encodeURIComponent(l.q)}&limit=8`);
-      if (!res.ok) return { ...l, product: null };
+      const res = await fetch(`${apiBase}/api/search?q=${encodeURIComponent(l.q)}&limit=12`);
+      if (!res.ok) return { ...l, product: null, candidates: [] };
       const data = await res.json();
-      return { ...l, product: pickBest(l.q, data.results || []) };
+      const ranked = rankCandidates(l.q, data.results || []);
+      return { ...l, product: ranked[0] || null, candidates: ranked.slice(0, 6) };
     } catch {
-      return { ...l, product: null };
+      return { ...l, product: null, candidates: [] };
     }
   }));
   return out;
