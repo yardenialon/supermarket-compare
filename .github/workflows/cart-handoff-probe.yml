@@ -51,7 +51,7 @@ jobs:
                 els.map(e => (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60)).filter(t => t && t.length < 60).slice(0, 10));
               console.log(`${v.name} counters:`, JSON.stringify(counters));
               const dlg = await page.$$eval('[role="dialog"], .modal, [class*="modal" i]', els =>
-                els.filter(e => (e as HTMLElement).offsetParent !== null).map(e => (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 200)).slice(0, 2)).catch(() => []);
+                els.filter(e => e.offsetParent !== null).map(e => (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 200)).slice(0, 2)).catch(() => []);
               console.log(`${v.name} dialogs:`, JSON.stringify(dlg));
               const body = (await page.textContent('body').catch(() => '')) || '';
               console.log(`${v.name} products-in-dom: coffee=${body.includes('קפה')} cottage=${body.includes('קוטג')}`);
