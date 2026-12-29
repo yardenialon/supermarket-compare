@@ -108,7 +108,11 @@ async function resolveIngredient(q: string, amount: string): Promise<Resolved> {
       }
       candidates = produce; // hard gate: no produce match -> unresolved
       if (!candidates.length) return none;
-      candidates.sort((a: any, b: any) => scoreCandidate(b, produceWord) - scoreCandidate(a, produceWord));
+      // stamped raw produce (our /produce-img/ photos) always beats a
+      // name-shaped lookalike ("עגבניה מגי" the candy starts with עגבניה)
+      const stamped = (p: any) => (String(p.imageUrl || "").includes("/produce-img/") ? 1 : 0);
+      candidates.sort((a: any, b: any) =>
+        (stamped(b) - stamped(a)) || (scoreCandidate(b, produceWord) - scoreCandidate(a, produceWord)));
     } else {
       candidates.sort((a: any, b: any) => scoreCandidate(b, q) - scoreCandidate(a, q));
       // a deeply negative best score means we'd show nonsense — skip instead
