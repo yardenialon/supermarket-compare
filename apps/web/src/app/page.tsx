@@ -1041,7 +1041,7 @@ export default function Home() {
                         {c.isOnline && c.belowMinOrder && c.deliveryMinOrder != null && <div className="text-[10px] font-bold text-amber-600">⚠️ מינימום ₪{c.deliveryMinOrder}</div>}
                         {i === 0 && chainResults[1] && <div className="text-xs text-emerald-600">חיסכון ₪{(effTotal(chainResults[1]) - effTotal(c)).toFixed(2)}</div>}
                         {i > 0 && <div className="text-xs text-stone-400">+₪{(effTotal(c) - effTotal(chainResults[0])).toFixed(2)}</div>}
-                        {(() => {
+                        {c.isOnline && (() => {
                           const info = cartTransferInfo(c.chainName, list.map(l => ({ barcode: l.product.barcode, qty: l.qty })));
                           return info ? (
                             <a href={info.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
@@ -1112,7 +1112,7 @@ export default function Home() {
                                 {store.isOnline && !store.deliveryFreeApplied && store.deliveryFreeAbove != null && store.total < store.deliveryFreeAbove && (store.deliveryFreeAbove - store.total) <= 120 && (
                                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 font-semibold">עוד ₪{(store.deliveryFreeAbove - store.total).toFixed(0)} למשלוח חינם</span>
                                 )}
-                                {(() => {
+                                {store.isOnline && (() => {
                                   const u = cartTransferInfo(store.chainName, (store.breakdown || []).map((b: any) => { const prod = list.find(l => l.product.id === b.productId); return { barcode: prod?.product.barcode, qty: b.qty || 1 }; }))?.url || null;
                                   return u ? (
                                     <span role="link" tabIndex={0}
@@ -1208,8 +1208,9 @@ export default function Home() {
                             return null;
                           })()}
 
-                          {/* Cart hand-off: open the chain's online store with this basket pre-filled */}
-                          {(() => {
+                          {/* Cart hand-off: open the chain's online store with this basket pre-filled.
+                              Online rows only — a physical branch is not an ordering channel. */}
+                          {store.isOnline && (() => {
                             const cartItems = (store.breakdown || [])
                               .map((b: any) => {
                                 const prod = list.find(l => l.product.id === b.productId);
