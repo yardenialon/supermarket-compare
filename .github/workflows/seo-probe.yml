@@ -23,49 +23,39 @@ jobs:
         run: |
           set +e
           mkdir -p bench-results/shots
-          cat > audit.mjs <<'EOF'
+          cat > e2e.mjs <<'EOF'
           import { chromium } from 'playwright';
           const browser = await chromium.launch({ args: ['--no-sandbox'] });
-
-          // 1. delivery fields live check (by-chain with a 300+ shekel basket)
-          const res = await fetch('https://supermarket-compare-production.up.railway.app/api/list/by-chain', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ items: [
-              { productId: 419, qty: 3 }, { productId: 183, qty: 4 }, { productId: 295, qty: 3 },
-              { productId: 629, qty: 3 }, { productId: 1150, qty: 2 }, { productId: 12999, qty: 4 },
-            ] }),
-          });
-          const d = await res.json();
-          console.log('by-chain rows:', (d.chains || []).length);
-          for (const c of (d.chains || []).filter(x => x.isOnline).slice(0, 8)) {
-            console.log(`  ONLINE ${c.chainName}: total=${c.total} withDel=${c.totalWithDelivery} fee=${c.deliveryFee} min=${c.deliveryMinOrder} belowMin=${c.belowMinOrder} freeAbove=${c.deliveryFreeAbove} free=${c.deliveryFreeApplied}`);
-          }
-
-          // 2. page audit: screenshots + console errors
-          const pages = [
-            ['home', '/'], ['product', '/product/419'], ['prices-milk', '/prices/milk'],
-            ['price-index', '/price-index'], ['compare', '/compare'], ['supermarkets', '/supermarkets'],
-            ['recipes', '/recipes'], ['business', '/business'], ['widget', '/widget'], ['prices', '/prices'],
-          ];
-          for (const [w, h, tag] of [[1440, 900, 'd'], [390, 844, 'm']]) {
-            for (const [name, path] of pages) {
-              const page = await browser.newPage({ viewport: { width: w, height: h }, locale: 'he-IL', ...(tag === 'm' ? { isMobile: true, deviceScaleFactor: 2 } : {}) });
-              const errs = [];
-              page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 120)); });
-              page.on('pageerror', (e) => errs.push('PAGEERROR ' + String(e).slice(0, 120)));
-              try {
-                await page.goto('https://savy.co.il' + path, { waitUntil: 'networkidle', timeout: 45000 });
-              } catch {}
-              await page.waitForTimeout(2500);
-              await page.screenshot({ path: `bench-results/shots/${tag}-${name}.png` });
-              if (errs.length) console.log(`ERRORS ${tag}-${name}:`, [...new Set(errs)].slice(0, 4).join(' | '));
-              await page.close();
-            }
+          for (const [name, text] of [
+            ['nodelim', 'חלב ביצים טונה לחם פרוס'],
+            ['commas', 'חלב, ביצים, טונה, לחם פרוס'],
+          ]) {
+            const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'he-IL', isMobile: true });
+            const errs = [];
+            page.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 150)); });
+            page.on('pageerror', e => errs.push('PAGEERROR ' + String(e).slice(0, 150)));
+            page.on('requestfailed', r => errs.push('REQFAIL ' + r.url().slice(0, 100)));
+            try {
+              await page.goto('https://savy.co.il/', { waitUntil: 'networkidle', timeout: 60000 });
+              await page.waitForTimeout(2000);
+              await page.click('text=הדביקו או צלמו רשימת קניות', { timeout: 8000 });
+              await page.waitForTimeout(1000);
+              await page.fill('textarea', text);
+              await page.screenshot({ path: `bench-results/shots/e2e-${name}-input.png` });
+              await page.click('button:has-text("זהה מוצרים")', { timeout: 5000 });
+              await page.waitForTimeout(9000);
+              const summary = await page.textContent('text=/זיהינו/').catch(() => 'NO-SUMMARY');
+              const rows = await page.$$eval('div.space-y-1\\.5 > div', els => els.map(e => (e.textContent || '').replace(/\s+/g, ' ').slice(0, 80))).catch(() => []);
+              console.log(`${name}: summary="${(summary || '').trim()}"`);
+              console.log(`${name}: rows(${rows.length}):`, JSON.stringify(rows.slice(0, 8), null, 0));
+              await page.screenshot({ path: `bench-results/shots/e2e-${name}-result.png` });
+            } catch (e) { console.log(`${name} FAIL`, String(e).slice(0, 200)); await page.screenshot({ path: `bench-results/shots/e2e-${name}-fail.png` }).catch(() => {}); }
+            if (errs.length) console.log(`${name} ERRORS:`, [...new Set(errs)].slice(0, 5).join(' | '));
+            await page.close();
           }
           await browser.close();
-          console.log('audit done');
           EOF
-          node audit.mjs 2>&1 | tee bench-results/seo-probe.txt
+          node e2e.mjs 2>&1 | tee bench-results/seo-probe.txt
       - name: Commit results
         if: always()
         run: |
