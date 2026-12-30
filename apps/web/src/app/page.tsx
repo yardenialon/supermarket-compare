@@ -1031,7 +1031,7 @@ export default function Home() {
                       <div className="shrink-0">{(() => { const logo = CHAINS[c.chainName.replace(/ אונליין$/, '')]?.logo; return logo ? <img src={logo} alt={c.chainName} className="w-10 h-10 object-contain" onError={e => (e.currentTarget.style.display='none')} /> : <span className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm" style={{backgroundColor: CHAINS[c.chainName.replace(/ אונליין$/, '')]?.color || '#6b7280'}}>{(CHAINS[c.chainName.replace(/ אונליין$/, '')]?.he || c.chainName).charAt(0)}</span>; })()}</div>
                       <div className="flex-1 min-w-0">
                         <div className="font-bold text-stone-800 text-sm flex items-center gap-1.5">{CHAINS[c.chainName.replace(/ אונליין$/, '')]?.he || c.chainName.replace(/ אונליין$/, '')}{c.isOnline && <span className="text-[9px] font-bold bg-sky-100 text-sky-700 px-1.5 py-0.5 rounded-full">🚚 אונליין</span>}</div>
-                        <div className="text-xs text-stone-400">{c.storeName} · {c.city}</div>
+                        <div className="text-xs text-stone-400">{c.storeName}{c.city && String(c.city).toLowerCase() !== "unknown" && !String(c.city).match(/^\d+$/) ? ` · ${c.city}` : ""}</div>
                         {c.missingCount > 0 && <div className="text-xs text-red-400">חסרים {c.missingCount} מוצרים</div>}
                       </div>
                       <div className="shrink-0 text-left">
@@ -1096,7 +1096,7 @@ export default function Home() {
                             </div>
                             <div className="text-xs text-stone-400 mt-0.5 line-clamp-1">
                               {store.storeName}
-                              {store.city && store.city !== '0' && !store.city.match(/^\d+$/) && ` · ${store.city}`}
+                              {store.city && store.city !== '0' && !store.city.match(/^\d+$/) && store.city.toLowerCase() !== 'unknown' && ` · ${store.city}`}
                               {store.dist !== undefined && store.dist !== null && <span className="text-blue-400"> · {distToKm(store.dist).toFixed(1)} ק״מ</span>}
                             </div>
                             <div className="flex items-center justify-between mt-1.5">

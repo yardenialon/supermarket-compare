@@ -141,12 +141,23 @@ export async function listRoutes(app) {
       if (!b || c.missingCount < b.missingCount ||
           (c.missingCount === b.missingCount && c.total < b.total)) bestOnline.set(c.chainName, c);
     }
-    const deduped = cands.filter(c => !c.isOnline || bestOnline.get(c.chainName) === c)
+    let deduped = cands.filter(c => !c.isOnline || bestOnline.get(c.chainName) === c)
       // online rows carry delivery terms, and compete on what you'd actually
       // pay: products + delivery (fee waived above the free threshold)
       .map(c => c.isOnline ? withDelivery(c, c.chainName) : c);
     const eff = (c: any) => (c.isOnline && c.totalWithDelivery != null) ? c.totalWithDelivery : c.total;
     deduped.sort((a, b) => a.missingCount !== b.missingCount ? a.missingCount - b.missingCount : eff(a) - eff(b));
+    // four רמי לוי branches at the same total tell the shopper nothing —
+    // collapse identical (chain, total, missing) physical rows to the nearest
+    const rowKey = (c: any) => `${c.chainName}|${c.total}|${c.missingCount}`;
+    const nearestByKey = new Map<string, any>();
+    for (const c of deduped) {
+      if (c.isOnline) continue;
+      const k = rowKey(c);
+      const b = nearestByKey.get(k);
+      if (!b || (c.dist ?? Infinity) < (b.dist ?? Infinity)) nearestByKey.set(k, c);
+    }
+    deduped = deduped.filter((c: any) => c.isOnline || nearestByKey.get(rowKey(c)) === c);
     // delivery fees push online rows below the cut in nearby mode — the one
     // combined board must still show the delivery option, so guarantee the
     // best few online rows a seat after the physical results
