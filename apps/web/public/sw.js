@@ -1,7 +1,8 @@
+// savy-v3: cache bumped 30.12 to force stale clients off old bundles.
 // savy-v2: network-first for pages so deploys reach returning users immediately.
 // v1 served '/' cache-first forever — users kept seeing a stale homepage after
 // every deploy. Bumping CACHE_NAME clears the old cache on activate.
-const CACHE_NAME = 'savy-v2';
+const CACHE_NAME = 'savy-v3';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

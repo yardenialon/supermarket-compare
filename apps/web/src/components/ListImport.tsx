@@ -138,6 +138,7 @@ export default function ListImport({ open, initialText, autoVoice, onClose, onAd
         <div className="p-5 pb-3 flex items-center justify-between border-b border-stone-100">
           <h2 className="font-black text-lg text-stone-800">
             {step === 'voice' ? '🎤 תגידו מה צריך' : step === 'preview' ? '✅ הנה מה שזיהינו' : '📋 ייבוא רשימת קניות'}
+            <span className="mr-1.5 text-[9px] font-normal text-stone-300 align-middle">v3</span>
           </h2>
           <button onClick={() => { stopVoice(); onClose(); }} className="w-8 h-8 rounded-full bg-stone-100 text-stone-500 font-bold">✕</button>
         </div>
