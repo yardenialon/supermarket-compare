@@ -26,39 +26,44 @@ jobs:
           mkdir -p bench-results/shots
           cat > probe.mjs <<'EOF'
           import { chromium } from 'playwright';
-          const ITEMS = '7290000176420,2;7290000041445,1';
-          const variants = [
-            { name: 'victory-savy',   url: `https://www.victoryonline.co.il/?externalCart=${encodeURIComponent(ITEMS)}&externalName=Savy` },
-            { name: 'victory-grocer', url: `https://www.victoryonline.co.il/?externalCart=${encodeURIComponent(ITEMS)}&externalName=Grocer` },
-            { name: 'tivtaam-savy',   url: `https://www.tivtaam.co.il/?externalCart=${encodeURIComponent(ITEMS)}&externalName=Savy` },
-          ];
+          const ITEMS = encodeURIComponent('7290000176420,2;7290000041445,1');
           const browser = await chromium.launch({ args: ['--no-sandbox'] });
-          for (const v of variants) {
-            const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'he-IL' });
+          const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'he-IL' });
+          const shoot = (n) => page.screenshot({ path: `bench-results/shots/${n}.png` }).catch(() => {});
+          try {
+            // step 1: open homepage, clear dialogs, pick a delivery area
+            await page.goto('https://www.victoryonline.co.il/', { waitUntil: 'domcontentloaded', timeout: 50000 });
+            await page.waitForTimeout(8000);
+            for (const sel of ['button:has-text("מאשר/ת הכול")', '.cky-btn-accept']) { try { await page.click(sel, { timeout: 1500 }); } catch {} }
+            for (const sel of ['button:has-text("הבנתי")']) { try { await page.click(sel, { timeout: 1500 }); } catch {} }
+            await page.waitForTimeout(1500);
+            try { await page.click('text=לחצו לבחירת משלוח', { timeout: 3000 }); } catch { try { await page.click('text=לאן שולחים', { timeout: 3000 }); } catch {} }
+            await page.waitForTimeout(2500);
+            await shoot('vic-area-dialog');
+            // type a city into whatever input the dialog shows
+            const inp = page.locator('input:visible').first();
             try {
-              await page.goto(v.url, { waitUntil: 'domcontentloaded', timeout: 50000 });
-              await page.waitForTimeout(9000);
-              for (const sel of ['button:has-text("מאשר/ת הכול")', 'button:has-text("מאשר/ת הכל")', '.cky-btn-accept']) {
-                try { await page.click(sel, { timeout: 1500 }); } catch {}
-              }
+              await inp.fill('תל אביב', { timeout: 4000 });
+              await page.waitForTimeout(2500);
+              await shoot('vic-area-typed');
+              // click the first suggestion
+              const sug = page.locator('li:visible, [class*="suggest" i] >> visible=true, [role="option"]').first();
+              await sug.click({ timeout: 4000 }).catch(async () => { await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); });
               await page.waitForTimeout(2000);
-              for (const sel of ['button:has-text("הבנתי")', 'button:has-text("אישור")']) {
-                try { await page.click(sel, { timeout: 1500 }); } catch {}
-              }
-              await page.waitForTimeout(6000);
-              // cart counters + any modal text
-              const counters = await page.$$eval('[class*="cart" i], [class*="basket" i], [id*="cart" i]', els =>
-                els.map(e => (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60)).filter(t => t && t.length < 60).slice(0, 10));
-              console.log(`${v.name} counters:`, JSON.stringify(counters));
-              const dlg = await page.$$eval('[role="dialog"], .modal, [class*="modal" i]', els =>
-                els.filter(e => e.offsetParent !== null).map(e => (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 200)).slice(0, 2)).catch(() => []);
-              console.log(`${v.name} dialogs:`, JSON.stringify(dlg));
-              const body = (await page.textContent('body').catch(() => '')) || '';
-              console.log(`${v.name} products-in-dom: coffee=${body.includes('קפה')} cottage=${body.includes('קוטג')}`);
-              await page.screenshot({ path: `bench-results/shots/${v.name}.png` });
-            } catch (e) { console.log(`${v.name} FAIL ${String(e).slice(0, 150)}`); }
-            await page.close();
-          }
+              for (const t of ['בחירה', 'אישור', 'המשך', 'בחרו']) { try { await page.click(`button:has-text("${t}")`, { timeout: 1500 }); } catch {} }
+              await page.waitForTimeout(3000);
+            } catch (e) { console.log('area-selection step issue:', String(e).slice(0, 120)); }
+            await shoot('vic-area-after');
+            // step 2: now navigate with externalCart in the SAME session
+            await page.goto(`https://www.victoryonline.co.il/?externalCart=${ITEMS}&externalName=Savy`, { waitUntil: 'domcontentloaded', timeout: 50000 });
+            await page.waitForTimeout(10000);
+            for (const sel of ['button:has-text("הבנתי")', 'button:has-text("אישור")', 'button:has-text("הוספה לסל")', 'button:has-text("הוסף לסל")']) { try { await page.click(sel, { timeout: 2000 }); console.log('clicked', sel); } catch {} }
+            await page.waitForTimeout(5000);
+            const counters = await page.$$eval('[class*="cart" i], [class*="basket" i]', els =>
+              els.map(e => (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50)).filter(t => t && /מוצר|₪/.test(t)).slice(0, 6));
+            console.log('with-area counters:', JSON.stringify(counters));
+            await shoot('vic-final');
+          } catch (e) { console.log('FAIL', String(e).slice(0, 200)); await shoot('vic-fail'); }
           await browser.close();
           EOF
           node probe.mjs 2>&1 | tee bench-results/cart-handoff.txt
